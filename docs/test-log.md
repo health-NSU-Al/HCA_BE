@@ -55,3 +55,9 @@
 - **기대**: 168/98은 `suspect`, 138/86은 `out`, 혈당 50은 `danger`, 195는 `out`, 응급 문구는 정해진 상수
 - **실제 호출 도구·인자**: LLM 도구 호출 없음. `rules.health_rules.judge_bp(...)`, `judge_glucose(...)`를 `tests/test_rules.py`에서 직접 호출
 - **결과**: 통과 — 구현 전에는 모듈이 없어 수집 오류, 구현 뒤 `tests/test_rules.py` 23 passed, 전체 `pytest -q` 64 passed, 1 deselected(llm). 플로우 B·화면에서 응급 문구를 띄우는 확인은 아직 안 함
+
+### [2026-12-03] 플로우 A 복약 알림·무응답 → 보호자 알림 (시나리오 ③ ⑧, 기획서 15장 무응답)
+- **입력**: 가상 시계 08:00 알림 → 08:02 "taken" 재개 / 19:00 알림 → +30분 "no_reply" 두 번 → 20:10 복용 기록
+- **기대**: 아침은 `taken`·알림 1번, 저녁은 재알림 → 보호자 알림 → `missed`, 이후 복용은 `late`
+- **실제 호출 도구·인자**: LLM 호출 없음. `graph.reminder_flow.start_reminder` / `resume_reminder`, `db.database.record_dose`. 실제 웹훅 + 임시 DB로 임시 스크립트 1회 실행, 자동 테스트는 `tests/test_reminder_flow.py`(디스코드 가짜)
+- **결과**: 통과 — 구현 전에는 수집 오류, 구현 뒤 `tests/test_reminder_flow.py` 8 passed, 전체 `pytest` 72 passed, 1 deselected(llm). 실제 실행은 08:02 `taken`, 20:00 `missed`, 20:10 `late`, 디스코드 발송 4건(patient reminder 2, retry 1, guardian 1) 모두 성공 응답. 채널 화면 확인과 앱(Gradio) 연결은 아직 안 함
