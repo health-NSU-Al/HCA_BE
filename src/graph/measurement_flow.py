@@ -60,7 +60,8 @@ def _target_text(kind: str) -> str:
     """
     if kind == "bp":
         return f"{rules.BP_TARGET_SYS}/{rules.BP_TARGET_DIA} 미만"
-    return f"{rules.GLUCOSE_LOW}~{rules.GLUCOSE_HIGH}"
+    # 왜 "~"를 안 쓰나: 한 메시지에 두 번 나오면 화면(마크다운)이 그 사이에 취소선을 긋는다
+    return f"{rules.GLUCOSE_LOW} 이상 {rules.GLUCOSE_HIGH} 이하"
 
 
 def judge(state: MeasureState) -> dict:
@@ -151,7 +152,7 @@ def explain(state: MeasureState) -> dict:
         detail = make_llm().invoke(messages).text
     except Exception:  # LLM이 실패해도 기록 안내는 나가야 한다
         detail = FALLBACK_EXPLANATION
-    return {"message": f"{fact}\n{detail}"}
+    return {"message": f"{fact}\n{detail.replace('~', '-')}"}
 
 
 def emergency(state: MeasureState) -> dict:

@@ -190,3 +190,29 @@ def test_LLM이_실패해도_정해진_안내_문장으로_끝난다(monkeypatch
 
     assert flow.FALLBACK_EXPLANATION in result["message"]
     assert today_rows()[0]["judgement"] == "out"
+
+
+def test_설명에_물결표가_없어_화면에_취소선이_생기지_않는다(monkeypatch: pytest.MonkeyPatch) -> None:
+    """⑥ Given LLM이 "70~180"을 씀 / When 혈당 195 / Then 안내 문장에 ~가 없다."""
+    class TildeLLM:
+        """물결표가 든 문장을 답하는 가짜 LLM."""
+
+        def invoke(self, messages: list) -> AIMessage:
+            """고정 문장을 돌려준다.
+
+            Args:
+                messages: LLM에 보낸 메시지.
+
+            Returns:
+                물결표가 든 가짜 답.
+            """
+            return AIMessage("목표 범위인 70~180보다 조금 높아요.")
+
+    monkeypatch.setattr(flow, "make_llm", TildeLLM)
+
+    result = flow.start_measurement("glucose", glucose=195)
+
+    assert "~" not in result["message"]
+    assert "70 이상 180 이하" in result["message"]
+    assert "70-180보다" in result["message"]
+
