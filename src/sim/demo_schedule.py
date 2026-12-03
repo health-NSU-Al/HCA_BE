@@ -1,11 +1,13 @@
-"""시연 진행: 가상 시계를 시나리오의 다음 시각으로 넘기고 복약 알림 플로우를 움직인다.
+"""시연 진행: 가상 시계를 시나리오의 다음 시각으로 넘기고 복약 알림·측정 판정 플로우를 움직인다.
 
 화면(app.py)과 분리해 두어 화면 없이 테스트할 수 있다.
 """
 
+import re
 from datetime import datetime
 
 from db.database import get_dose
+from graph.measurement_flow import resume_measurement, start_measurement
 from graph.reminder_flow import is_waiting, resume_reminder, start_reminder
 from sim.virtual_clock import clock
 
@@ -17,7 +19,17 @@ DEMO_TIMES = (
 )
 REMINDER_TIMES = {"08:00": "morning", "19:00": "evening"}
 SLOT_KO = {"morning": "아침", "evening": "저녁"}
+# 가상 측정기 값 (시나리오 ① ⑥)
+MEASUREMENTS = {
+    "07:30": {"kind": "bp", "systolic": 168, "diastolic": 98},
+    "14:00": {"kind": "glucose", "glucose": 195},
+}
+# "138/86"처럼 보이는 입력. 날짜("12/10")는 아래 범위 검사에서 걸러진다
+BP_PATTERN = re.compile(r"(\d{2,3})\s*/\s*(\d{2,3})")
 END_MESSAGE = "오늘 시연 시각이 모두 지났어요."
+
+# shortcut: 재측정 대기는 하나만 기억한다(시연 사용자 1명)
+_waiting_retake: list[str] = []
 
 
 def _at(hhmm: str) -> datetime:
@@ -52,6 +64,7 @@ def time_label() -> str:
 
 def start_day() -> None:
     """가상 시계를 오늘 시연 시작 시각으로 맞춘다."""
+    _waiting_retake.clear()
     clock.set_time(_at(START_TIME))
 
 
@@ -90,6 +103,40 @@ def _remind(slot: str) -> str:
     return f"{SLOT_KO[slot]} 약: {waiting['message']}"
 
 
+def _measure(reading: dict) -> str:
+    """측정기 값이 도착한 것으로 보고 판정 플로우를 돌린다.
+
+    Args:
+        reading: start_measurement에 넘길 인자.
+
+    Returns:
+        화면에 띄울 안내 문장.
+    """
+    outcome = start_measurement(**reading)
+    if outcome["waiting"]:
+        _waiting_retake[:] = [outcome["thread_id"]]
+    return f"측정기: {outcome['message']}"
+
+
+def answer_retake(text: str) -> str | None:
+    """재측정을 기다리는 중에 채팅으로 혈압이 오면 판정 플로우에 넘긴다.
+
+    Args:
+        text: 사용자가 채팅창에 입력한 글.
+
+    Returns:
+        플로우의 안내 문장. 대기 중이 아니거나 혈압 입력이 아니면 None.
+    """
+    found = BP_PATTERN.search(text)
+    if not _waiting_retake or not found:
+        return None
+    systolic, diastolic = int(found[1]), int(found[2])
+    if not (60 <= systolic <= 300 and 30 <= diastolic <= 200):
+        return None
+    outcome = resume_measurement(_waiting_retake.pop(), systolic, diastolic)
+    return outcome["message"] if outcome else None
+
+
 def go_to_next_time() -> list[str]:
     """가상 시계를 다음 시연 시각으로 넘긴다.
 
@@ -101,6 +148,8 @@ def go_to_next_time() -> list[str]:
         return [END_MESSAGE]
     clock.set_time(_at(upcoming[0]))
     notices = _pass_time()
+    if upcoming[0] in MEASUREMENTS:
+        notices.append(_measure(MEASUREMENTS[upcoming[0]]))
     if upcoming[0] in REMINDER_TIMES:
         notices.append(_remind(REMINDER_TIMES[upcoming[0]]))
     return notices

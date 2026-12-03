@@ -14,7 +14,7 @@ from agent.run_agent import as_text
 from agent.tool_registry import TOOLS, load_tools
 from db import database
 from db.seed_fake_data import seed
-from sim.demo_schedule import go_to_next_time, start_day, sync_after_chat, time_label
+from sim.demo_schedule import answer_retake, go_to_next_time, start_day, sync_after_chat, time_label
 from tools.calendar_tools import ics_path, parse_start
 
 # shortcut: 대화 기억이 전역 하나라 사용자 1명(시연)만 가정. 여러 명이 쓰면 gr.State로 옮긴다
@@ -90,6 +90,12 @@ async def respond(message, chat_history):
     if not message.strip():
         return "", chat_history, gr.skip()
     pending.clear()  # 새 질문이 오면 이전 승인 요청은 버린다
+    retake = answer_retake(message)  # 재측정 값은 LLM 도구를 거치지 않고 판정 플로우가 받는다
+    if retake:
+        conv.history += [HumanMessage(message), AIMessage(retake)]
+        chat_history = chat_history + [{"role": "user", "content": message},
+                                       {"role": "assistant", "content": retake}]
+        return "", chat_history, "(재측정 값은 측정 판정 플로우가 처리했어요)"
     try:
         answer, log = await conv.process(message, active_tools, approve)
         log_text = format_log(log)

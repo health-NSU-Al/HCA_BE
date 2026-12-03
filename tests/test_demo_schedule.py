@@ -9,13 +9,22 @@ import pytest
 from agent.prompts import build_system_prompt
 from db import database
 from db.seed_fake_data import seed
-from graph import reminder_flow as flow
+from graph import measurement_flow, reminder_flow as flow
 from sim import demo_schedule
 from sim.virtual_clock import clock
 from tools.medication_tools import check_medication
 
 TODAY = date.today()
 DAY = str(TODAY)
+
+
+def _no_llm() -> None:
+    """LLM을 부르지 않게 막는다. 플로우는 고정 안내 문장을 쓴다.
+
+    Raises:
+        RuntimeError: 항상.
+    """
+    raise RuntimeError("테스트에서는 LLM을 부르지 않는다")
 
 
 @pytest.fixture(autouse=True)
@@ -33,6 +42,9 @@ def demo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[list]:
     monkeypatch.setattr(database, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(flow, "reminder_graph", flow.build_reminder_graph())
     monkeypatch.setattr(flow, "send_discord", lambda c, k: sent.append((c, k)) or True)
+    monkeypatch.setattr(measurement_flow, "measure_graph", measurement_flow.build_measure_graph())
+    monkeypatch.setattr(measurement_flow, "send_discord", lambda c, k: sent.append((c, k)) or True)
+    monkeypatch.setattr(measurement_flow, "make_llm", _no_llm)
     seed(TODAY)
     demo_schedule.start_day()
     yield sent
@@ -132,3 +144,24 @@ def test_프롬프트의_지금_시각은_가상_시계를_따른다() -> None:
     go_to("08:00")
 
     assert "지금 시각은 08:00" in build_system_prompt()
+
+
+def test_0730에_측정기_값이_오면_재측정을_요청하고_채팅_재측정을_받는다() -> None:
+    """① Given 07:10 / When 07:30 → "138/86" / Then 재측정 요청 후 범위 밖 안내, 한 번만 처리."""
+    notices = go_to("07:30")
+
+    assert "다시 재" in notices[0]
+    assert demo_schedule.answer_retake("혈압 높은데 약 하나 더 먹을까?") is None
+    assert demo_schedule.answer_retake("12/10 진료 예약") is None
+    assert "138/86" in demo_schedule.answer_retake("다시 쟀어 138/86")
+    assert demo_schedule.answer_retake("138/86") is None
+
+
+def test_1400에_혈당_195가_오면_범위_밖으로_안내한다() -> None:
+    """⑥ Given 13:00 / When 14:00 / Then 혈당 195 범위 밖 안내."""
+    database.record_dose(DAY, "morning", "taken")
+
+    notices = go_to("14:00")
+
+    assert "혈당 195" in notices[0]
+    assert "벗어났어요" in notices[0]
