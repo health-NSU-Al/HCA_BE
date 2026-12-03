@@ -7,19 +7,68 @@ from datetime import date
 
 import gradio as gr
 
+from langchain_core.messages import AIMessage, HumanMessage
+
 from agent.memory import Conversation
+from agent.run_agent import as_text
 from agent.tool_registry import TOOLS, load_tools
 from db import database
 from db.seed_fake_data import seed
+from tools.calendar_tools import ics_path, parse_start
 
 # shortcut: 대화 기억이 전역 하나라 사용자 1명(시연)만 가정. 여러 명이 쓰면 gr.State로 옮긴다
 conv = Conversation()
 active_tools = list(TOOLS)  # 실행할 때 load_tools()가 MCP 측정기 도구까지 채운다
 
 
-def approve(call) -> bool:
-    # TODO(캘린더 이슈): 승인 버튼 [등록][취소]로 바꾼다. 지금은 승인 필요한 도구가 없어 항상 거절
-    return False
+pending = []  # 승인 대기 중인 도구 요청. [등록]/[취소] 버튼이 처리한다 (사용자 1명 가정)
+
+
+def approve(call):
+    # 바로 실행하지 않고 보관만 한다(None = 승인 대기). 되돌리기 어려운 일은 사람이 버튼으로 결정한다
+    pending.clear()
+    pending.append(call)
+    return None
+
+
+def show_pending():
+    """대기 중인 요청이 있으면 [등록]/[취소] 칸을 보여 준다."""
+    if not pending:
+        return gr.update(visible=False), ""
+    start = pending[-1]["args"].get("start", "?")
+    when = parse_start(start)
+    shown = f"{when:%m월 %d일 %H:%M}" if when else start  # 모델이 준 원문 대신 사람이 읽기 쉬운 시각
+    return gr.update(visible=True), f"**{shown} '병원 진료'로 캘린더에 등록할까요?**"
+
+
+def remember(button: str, answer: str):
+    # 버튼 결과도 대화 기억에 남겨 "등록됐어?"에 답할 수 있게 한다 (사람 → AI 순서를 지킨다)
+    conv.history += [HumanMessage(f"[{button}] 버튼을 눌렀어요"), AIMessage(answer)]
+
+
+async def confirm(chat_history):
+    """[등록]: 보관한 요청을 LLM을 거치지 않고 코드가 그대로 실행한다."""
+    if not pending:
+        return chat_history, gr.update(visible=False), gr.skip()
+    call = pending.pop()
+    tool = {t.name: t for t in active_tools}[call["name"]]
+    try:
+        answer = as_text(await tool.ainvoke(call["args"]))
+    except Exception as e:
+        answer = f"등록하지 못했어요 ({type(e).__name__}). 다시 요청해 주세요."
+    remember("등록", answer)
+    when = parse_start(call["args"].get("start", ""))  # 도구와 같은 함수로 읽어 같은 파일을 찾는다
+    path = ics_path(when) if when else None
+    file_update = gr.update(value=str(path), visible=True) if path and path.exists() else gr.skip()
+    return chat_history + [{"role": "assistant", "content": answer}], gr.update(visible=False), file_update
+
+
+def cancel(chat_history):
+    """[취소]: 아무것도 실행하지 않는다."""
+    pending.clear()
+    answer = "캘린더 등록을 취소했어요. 아무것도 바뀌지 않았어요."
+    remember("취소", answer)
+    return chat_history + [{"role": "assistant", "content": answer}], gr.update(visible=False)
 
 
 def format_log(log) -> str:
@@ -39,11 +88,13 @@ def error_message(e: Exception) -> str:
 async def respond(message, chat_history):
     if not message.strip():
         return "", chat_history, gr.skip()
+    pending.clear()  # 새 질문이 오면 이전 승인 요청은 버린다
     try:
         answer, log = await conv.process(message, active_tools, approve)
         log_text = format_log(log)
     except Exception as e:  # 실패한 턴은 기억에 남지 않는다 (process가 끝나야 history를 바꿈)
         answer = error_message(e)
+        pending.clear()  # 답이 실패했는데 승인 칸만 뜨면 헷갈린다
         # 도구가 실행된 뒤 LLM이 실패했을 수도 있어 "도구를 안 썼다"고 말하지 않는다
         log_text = "(오류가 나서 이번 도구 기록을 가져오지 못했어요. 도구가 이미 실행됐을 수 있어요)"
     chat_history = chat_history + [{"role": "user", "content": message},
@@ -53,6 +104,7 @@ async def respond(message, chat_history):
 
 def reset():
     conv.clear()
+    pending.clear()
     return [], ""
 
 
@@ -67,11 +119,20 @@ def build_demo():
                 with gr.Row():
                     send = gr.Button("전송", variant="primary")
                     clear = gr.Button("초기화")
+                # 승인 칸: 되돌리기 어려운 도구(NEED_APPROVAL) 요청이 있을 때만 보인다
+                with gr.Column(visible=False) as approve_box:
+                    approve_md = gr.Markdown()
+                    with gr.Row():
+                        ok_btn = gr.Button("등록", variant="primary")
+                        no_btn = gr.Button("취소")
+                ics_file = gr.File(label="캘린더 파일 (.ics)", visible=False)
             with gr.Column(scale=2):
                 log_box = gr.Textbox(label="도구 호출 로그", lines=22, interactive=False)
-        send.click(respond, [box, chat], [box, chat, log_box])
-        box.submit(respond, [box, chat], [box, chat, log_box])
-        clear.click(reset, None, [chat, log_box])
+        send.click(respond, [box, chat], [box, chat, log_box]).then(show_pending, None, [approve_box, approve_md])
+        box.submit(respond, [box, chat], [box, chat, log_box]).then(show_pending, None, [approve_box, approve_md])
+        clear.click(reset, None, [chat, log_box]).then(show_pending, None, [approve_box, approve_md])
+        ok_btn.click(confirm, [chat], [chat, approve_box, ics_file])
+        no_btn.click(cancel, [chat], [chat, approve_box])
     return demo
 
 
