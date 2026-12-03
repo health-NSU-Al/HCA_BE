@@ -4,17 +4,12 @@ from datetime import datetime
 from langchain_core.tools import tool
 
 import config
+from db.database import connect
 
 
-# ===== [DB 개발 후 삭제] 민영 db/database.py가 생기면 이 블록을 지우고 아래 한 줄로 바꾼다 =====
-# from db.database import add_doctor_question
-_FAKE_QUESTIONS = []
-
-
-def add_doctor_question(question, scene):
-    _FAKE_QUESTIONS.append({"patient_id": config.PATIENT_ID, "question": question, "scene": scene,
-                            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
-# ===== [DB 개발 후 삭제] 끝 =====
+def _now() -> datetime:
+    # shortcut: 실제 시계, sim/virtual_clock.py(민영) 생기면 가상 시계로 교체
+    return datetime.now()
 
 
 @tool(parse_docstring=True)
@@ -28,5 +23,7 @@ def save_doctor_question(question: str) -> str:
     if not q:
         return "저장할 질문이 비어 있어요. 질문 문장을 넣어 다시 요청하세요."
     # scene(어느 장면의 질문인지)은 모델이 알 수 없어 비워 둔다. 가상 시계 연결 때 코드가 채운다
-    add_doctor_question(q, None)
+    with connect() as conn:
+        conn.execute("INSERT INTO doctor_question (patient_id, question, scene, created_at) VALUES (?, ?, NULL, ?)",
+                     (config.PATIENT_ID, q, f"{_now():%Y-%m-%d %H:%M:%S}"))
     return f'진료 때 물어볼 질문으로 저장했어요: "{q}"'

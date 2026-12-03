@@ -7,7 +7,7 @@ import gradio as gr
 import pytest
 
 import app
-import tools.question_tools as qt
+import config
 from agent.memory import Conversation
 from agent.prompts import build_system_prompt
 from agent.tool_registry import TOOLS
@@ -25,12 +25,16 @@ def temp_db(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def setup():
-    # 왜: 가짜 질문 목록과 화면의 대화 기억이 모듈 전역이라 테스트끼리 섞이지 않게 비운다
-    qt._FAKE_QUESTIONS.clear()
+    # 왜: 화면의 대화 기억이 모듈 전역이라 테스트끼리 섞이지 않게 비운다 (질문은 임시 DB라 매번 새로)
     app.conv.clear()
     yield
-    qt._FAKE_QUESTIONS.clear()
     app.conv.clear()
+
+
+def saved_questions():
+    # 질문은 doctor_question 테이블에 쌓인다. 저장 순서대로 읽는다
+    with database.connect() as conn:
+        return conn.execute("SELECT patient_id, question, scene, created_at FROM doctor_question ORDER BY id").fetchall()
 
 
 # ----- 1~3. 질문 저장 도구 -----
@@ -40,16 +44,19 @@ def test_질문을_그대로_저장하고_문장으로_답한다():
     q = "혈압이 높을 때 약을 더 먹어도 되나요?"
     result = save_doctor_question.invoke({"question": q})
     assert "저장했어요" in result
-    assert len(qt._FAKE_QUESTIONS) == 1
-    assert qt._FAKE_QUESTIONS[0]["question"] == q
-    assert qt._FAKE_QUESTIONS[0]["scene"] is None
+    rows = saved_questions()
+    assert len(rows) == 1
+    assert rows[0]["question"] == q
+    assert rows[0]["scene"] is None
+    assert rows[0]["patient_id"] == config.PATIENT_ID  # 환자 ID는 서버(config)가 넣는다
+    assert rows[0]["created_at"]  # 날짜는 코드가 넣는다 (리포트 기간 필터에 쓰임)
 
 
 def test_빈_질문은_예외_없이_안내하고_저장_안_함():
     # 왜: 도구 오류는 예외가 아니라 "다음에 할 일" 문장이어야 하고, 빈 줄이 목록에 쌓이면 안 된다
     result = save_doctor_question.invoke({"question": "   "})
     assert "비어 있어요" in result
-    assert qt._FAKE_QUESTIONS == []
+    assert saved_questions() == []
 
 
 def test_환자ID는_인자에_없고_도구_목록에_등록됨():
