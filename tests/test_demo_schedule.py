@@ -1,0 +1,134 @@
+"""가상 시계 시연 진행 테스트 (이슈 #28, 시나리오 ③ ⑧). 디스코드와 LLM은 부르지 않는다."""
+
+from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from agent.prompts import build_system_prompt
+from db import database
+from db.seed_fake_data import seed
+from graph import reminder_flow as flow
+from sim import demo_schedule
+from sim.virtual_clock import clock
+from tools.medication_tools import check_medication
+
+TODAY = date.today()
+DAY = str(TODAY)
+
+
+@pytest.fixture(autouse=True)
+def demo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[list]:
+    """임시 DB·새 그래프·가짜 디스코드로 07:00부터 시작한다.
+
+    Args:
+        tmp_path: pytest가 주는 임시 폴더.
+        monkeypatch: DB 경로, 그래프, 디스코드를 바꿔 끼우는 pytest 도구.
+
+    Yields:
+        보낸 알림 (channel, kind) 목록.
+    """
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setattr(flow, "reminder_graph", flow.build_reminder_graph())
+    monkeypatch.setattr(flow, "send_discord", lambda c, k: sent.append((c, k)) or True)
+    seed(TODAY)
+    demo_schedule.start_day()
+    yield sent
+    clock.reset()
+
+
+def go_to(hhmm: str) -> list[str]:
+    """원하는 시각까지 [다음 시각]을 누른다.
+
+    Args:
+        hhmm: 목표 시각 "HH:MM".
+
+    Returns:
+        마지막으로 눌렀을 때 화면에 띄운 알림 문장.
+    """
+    notices: list[str] = []
+    while demo_schedule.time_label() < hhmm:
+        notices = demo_schedule.go_to_next_time()
+    return notices
+
+
+def test_시연은_0700에_시작하고_다음_시각으로_넘어간다() -> None:
+    """Given 시작 / When [다음 시각] / Then 07:00 → 07:10, 알림 없음."""
+    assert demo_schedule.time_label() == "07:00"
+
+    assert demo_schedule.go_to_next_time() == []
+
+    assert demo_schedule.time_label() == "07:10"
+
+
+def test_0800이_되면_아침_약_알림이_화면과_디스코드에_온다(demo: list) -> None:
+    """③ Given 07:30 / When [다음 시각] / Then 아침 알림 문장 1개, #복약알림 1번."""
+    notices = go_to("08:00")
+
+    assert len(notices) == 1
+    assert "아침 약" in notices[0]
+    assert demo == [("patient", "reminder")]
+
+
+def test_0800에_먹었어라고_하면_가상_시각으로_기록하고_재알림이_없다(demo: list) -> None:
+    """③ Given 08:00 알림 / When 복약 도구 + 동기화 후 다음 시각 / Then 08:00 기록, 추가 알림 없음."""
+    go_to("08:00")
+
+    check_medication.invoke({"slot": "morning"})
+    demo_schedule.sync_after_chat()
+
+    assert database.get_dose(DAY, "morning")["checked_at"] == f"{DAY} 08:00:00"
+    assert demo_schedule.go_to_next_time() == []
+    assert demo == [("patient", "reminder")]
+
+
+def test_저녁_무응답이면_재알림_뒤_보호자에게_알린다(demo: list) -> None:
+    """⑧ Given 19:00 알림(아침은 복용) / When 19:30, 20:00 / Then 재알림, 보호자 알림, missed."""
+    database.record_dose(DAY, "morning", "taken")
+    go_to("19:00")
+
+    retry = demo_schedule.go_to_next_time()
+    guardian = demo_schedule.go_to_next_time()
+
+    assert "아직 약 확인" in retry[0]
+    assert "보호자" in guardian[0]
+    assert database.get_dose(DAY, "evening")["status"] == "missed"
+    assert demo == [("patient", "reminder"), ("patient", "retry"), ("guardian", "guardian")]
+
+
+def test_놓침_뒤에_먹었어라고_하면_늦게_복용이_된다() -> None:
+    """⑧ Given 20:00 missed / When 복약 도구 / Then 20:00 시각의 late."""
+    database.record_dose(DAY, "morning", "taken")
+    go_to("20:00")
+
+    reply = check_medication.invoke({"slot": "evening"})
+
+    assert "20:00에 늦게" in reply
+    assert database.get_dose(DAY, "evening")["status"] == "late"
+
+
+def test_이미_기록된_약은_알림_대신_안내만_띄운다(demo: list) -> None:
+    """Given 알림 전에 아침 약 기록 / When 08:00 / Then 디스코드 없이 화면 안내."""
+    database.record_dose(DAY, "morning", "taken")
+
+    notices = go_to("08:00")
+
+    assert "이미 기록" in notices[0]
+    assert demo == []
+
+
+def test_마지막_시각_뒤에는_더_넘어가지_않는다() -> None:
+    """Given 21:00 / When [다음 시각] / Then 시각 유지, 끝 안내."""
+    go_to("21:00")
+
+    assert demo_schedule.go_to_next_time() == [demo_schedule.END_MESSAGE]
+    assert demo_schedule.time_label() == "21:00"
+
+
+def test_프롬프트의_지금_시각은_가상_시계를_따른다() -> None:
+    """Given 가상 시각 08:00 / When 시스템 프롬프트 생성 / Then 08:00이 들어간다."""
+    go_to("08:00")
+
+    assert "지금 시각은 08:00" in build_system_prompt()
