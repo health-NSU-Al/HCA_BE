@@ -17,6 +17,7 @@ from matplotlib import font_manager
 
 import config
 from db.database import connect
+from sim.virtual_clock import clock
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = ROOT / "outputs"  # .gitignore 대상
@@ -33,8 +34,7 @@ VALID = ("patient_id = ? AND measured_at >= ? AND COALESCE(judgement, '') != 'su
 
 
 def _now() -> datetime:
-    # shortcut: 실제 시계, sim/virtual_clock.py(민영) 생기면 가상 시계로 교체
-    return datetime.now()
+    return clock.now()  # 가상 시계: 알림 플로우와 같은 날짜·시각을 쓴다
 
 
 def report_path(day: datetime | None = None) -> Path:

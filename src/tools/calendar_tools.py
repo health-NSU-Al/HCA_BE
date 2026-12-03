@@ -11,6 +11,7 @@ from langchain_core.tools import tool
 
 import config
 from db.database import connect
+from sim.virtual_clock import clock
 from tools import google_calendar
 
 TITLE = "병원 진료"  # 일정 제목에 질환명을 넣지 않는다. 모델이 정할 수 없게 코드가 고정
@@ -19,8 +20,7 @@ OUTPUT_DIR = Path(__file__).resolve().parents[2] / "outputs"  # .gitignore 대�
 
 
 def _now() -> datetime:
-    # shortcut: 실제 시계, sim/virtual_clock.py(민영) 생기면 가상 시계로 교체
-    return datetime.now()
+    return clock.now()  # 가상 시계: 알림 플로우와 같은 날짜·시각을 쓴다
 
 
 def _utc(dt: datetime) -> str:
