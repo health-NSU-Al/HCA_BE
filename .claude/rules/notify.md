@@ -1,6 +1,6 @@
 ---
 paths:
-  - "notify/**"
+  - "src/notify/**"
 ---
 
 # 알림 규칙

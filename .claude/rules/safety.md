@@ -1,7 +1,7 @@
 ---
 paths:
-  - "rules/**"
-  - "agent/prompts.py"
+  - "src/rules/**"
+  - "src/agent/prompts.py"
 ---
 
 # 안전 규칙 (의료는 정보 안내까지만)

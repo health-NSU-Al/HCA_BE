@@ -1,6 +1,6 @@
 ---
 paths:
-  - "rag/**"
+  - "src/rag/**"
 ---
 
 # RAG 규칙

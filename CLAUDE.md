@@ -29,20 +29,20 @@
 | 폴더별 규칙 | `.claude/rules/*.md` (해당 폴더 작업 시 자동 적용) |
 
 ## 역할 분담 (`docs/planning/결정사항/역할분담.md`가 기준)
-- **안민영**: RAG, LangGraph — `db/`, `rules/`, `rag/`, `graph/`, `sim/`
-- **권현진**: 도구 호출, MCP, 디스코드 — `agent/`, `tools/`, `mcp_server/`, `app.py`, `config.py`, `notify/`
+- **안민영**: RAG, LangGraph — `src/` 아래 `db/`, `rules/`, `rag/`, `graph/`, `sim/`
+- **권현진**: 도구 호출, MCP, 디스코드 — `src/` 아래 `agent/`, `tools/`, `mcp_server/`, `app.py`, `config.py`, `notify/`
 - 공통: DB 스키마 첫날 함께 확정, `tests/test_scenarios.py`, 보고서·발표
 
 ## 폴더 구분
 - `docs/` = 기획·참고 문서. **RAG에 넣지 않는다.**
 - 강의 자료는 **요약 md(`docs/reference/`, 커밋됨)가 기준**이다. PDF 원본(`docs/lectures/`)은 선택적인 로컬 보관용이라 커밋하지 않고, 요약으로 부족할 때만 연다.
-- `rag/docs/` = RAG 검색 대상 공공 문서(의약품 허가정보, 질병관리청 자료).
+- `src/rag/docs/` = RAG 검색 대상 공공 문서(의약품 허가정보, 질병관리청 자료).
 
 ## 실행·테스트 명령 (코드가 아직 없다 — 모두 예정)
 ```
 pip install -r requirements.txt    # (예정)
-python rag/build_index.py          # (예정) FAISS 인덱스 생성 → rag/index/
-python app.py                      # (예정) Gradio 실행
+python src/rag/build_index.py      # (예정) FAISS 인덱스 생성 → src/rag/index/
+python src/app.py                  # (예정) Gradio 실행
 pytest                             # (예정) LLM 호출 테스트는 @pytest.mark.llm, 기본은 API 없이 실행
 ```
 Mac은 `python3`, Windows는 `python`을 쓴다.

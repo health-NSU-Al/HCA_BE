@@ -1,7 +1,7 @@
 ---
 paths:
-  - "tools/**"
-  - "agent/tool_registry.py"
+  - "src/tools/**"
+  - "src/agent/tool_registry.py"
 ---
 
 # 도구(@tool) 작성 규칙

@@ -1,6 +1,6 @@
 ---
 paths:
-  - "graph/**"
+  - "src/graph/**"
 ---
 
 # LangGraph 규칙
