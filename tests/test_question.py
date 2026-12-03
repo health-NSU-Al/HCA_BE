@@ -88,6 +88,8 @@ def test_LLM_오류가_나도_화면이_죽지_않고_기억도_그대로(monkey
     assert chat[-1] == {"role": "assistant", "content": app.error_message(RuntimeError())}
     assert "secret-key-123" not in chat[-1]["content"]
     assert app.conv.history == []
+    # 도구가 이미 실행됐을 수 있으니 "도구를 안 썼다"고 말하지 않는다
+    assert "쓰지 않았어요" not in log and "오류" in log
 
 
 def test_정상_답은_messages_형식으로_쌓이고_로그에_도구가_보인다(monkeypatch):

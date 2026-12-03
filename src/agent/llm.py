@@ -10,4 +10,7 @@ def make_llm():
     return ChatGoogleGenerativeAI(
         model=os.getenv("LLM_MODEL", "gemini-3.8-flash"),
         temperature=0,
+        # 기본은 실패 시 6번 재시도라 한도 초과·네트워크 오류 때 화면이 수십 초 멈춘다. 시연용으로 줄인다
+        max_retries=2,
+        timeout=30,
     )

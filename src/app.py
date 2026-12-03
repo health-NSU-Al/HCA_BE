@@ -35,11 +35,14 @@ async def respond(message, chat_history):
         return "", chat_history, gr.skip()
     try:
         answer, log = await conv.process(message, TOOLS, approve)
+        log_text = format_log(log)
     except Exception as e:  # 실패한 턴은 기억에 남지 않는다 (process가 끝나야 history를 바꿈)
-        answer, log = error_message(e), []
+        answer = error_message(e)
+        # 도구가 실행된 뒤 LLM이 실패했을 수도 있어 "도구를 안 썼다"고 말하지 않는다
+        log_text = "(오류가 나서 이번 도구 기록을 가져오지 못했어요. 도구가 이미 실행됐을 수 있어요)"
     chat_history = chat_history + [{"role": "user", "content": message},
                                    {"role": "assistant", "content": answer}]
-    return "", chat_history, format_log(log)
+    return "", chat_history, log_text
 
 
 def reset():
