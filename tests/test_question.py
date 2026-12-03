@@ -1,0 +1,128 @@
+"""질문 저장 도구 + Gradio 기본 화면 테스트 (이슈 #11, 시나리오 ②). 기본 실행은 LLM·네트워크를 부르지 않는다."""
+import asyncio
+import os
+
+import gradio as gr
+import pytest
+
+import app
+import tools.question_tools as qt
+from agent.memory import Conversation
+from agent.prompts import build_system_prompt
+from agent.tool_registry import TOOLS
+from tools.question_tools import save_doctor_question
+
+
+@pytest.fixture(autouse=True)
+def setup():
+    # 왜: 가짜 질문 목록과 화면의 대화 기억이 모듈 전역이라 테스트끼리 섞이지 않게 비운다
+    qt._FAKE_QUESTIONS.clear()
+    app.conv.clear()
+    yield
+    qt._FAKE_QUESTIONS.clear()
+    app.conv.clear()
+
+
+# ----- 1~3. 질문 저장 도구 -----
+
+def test_질문을_그대로_저장하고_문장으로_답한다():
+    # 왜: 모델이 결과를 그대로 말할 수 있어야 하고, 리포트(⑨)에 원래 질문이 그대로 남아야 한다
+    q = "혈압이 높을 때 약을 더 먹어도 되나요?"
+    result = save_doctor_question.invoke({"question": q})
+    assert "저장했어요" in result
+    assert len(qt._FAKE_QUESTIONS) == 1
+    assert qt._FAKE_QUESTIONS[0]["question"] == q
+    assert qt._FAKE_QUESTIONS[0]["scene"] is None
+
+
+def test_빈_질문은_예외_없이_안내하고_저장_안_함():
+    # 왜: 도구 오류는 예외가 아니라 "다음에 할 일" 문장이어야 하고, 빈 줄이 목록에 쌓이면 안 된다
+    result = save_doctor_question.invoke({"question": "   "})
+    assert "비어 있어요" in result
+    assert qt._FAKE_QUESTIONS == []
+
+
+def test_환자ID는_인자에_없고_도구_목록에_등록됨():
+    # 왜: 환자 ID를 모델이 고르면 남의 기록에 쓸 수 있다. 서버(config)만 넣어야 한다
+    assert list(save_doctor_question.args) == ["question"]
+    assert not any("patient" in k for k in save_doctor_question.args)
+    assert save_doctor_question in TOOLS
+
+
+# ----- 4. 프롬프트 -----
+
+def test_프롬프트에_질문저장과_복약체크_규칙이_있다():
+    # 왜: 용량 질문은 저장으로, "먹었어"는 매번 도구로 가야 중복 차단이 코드에서 일어난다
+    prompt = build_system_prompt()
+    assert "save_doctor_question" in prompt
+    assert "항상 check_medication" in prompt
+
+
+# ----- 5~6. 화면 보조 함수 -----
+
+def test_로그_없음과_로그_1건_표시():
+    # 왜: 오른쪽 창에서 실제 호출된 도구·인자·결과를 보여 주는 것이 시연 핵심이다
+    assert "도구를 쓰지 않았어요" in app.format_log([])
+    text = app.format_log([{"tool": "check_medication", "args": {"slot": "morning"}, "result": "기록했어요"}])
+    assert "check_medication" in text and "morning" in text and "기록했어요" in text
+
+
+def test_오류_문장은_종류만_보이고_내용은_숨김():
+    # 왜: 오류 내용(str(e))에 API 키 같은 비밀값이 섞일 수 있다
+    msg = app.error_message(Exception("secret-key-123"))
+    assert "Exception" in msg
+    assert "secret-key-123" not in msg
+    assert "119" in msg
+
+
+# ----- 7~9. respond / reset -----
+
+def test_LLM_오류가_나도_화면이_죽지_않고_기억도_그대로(monkeypatch):
+    # 왜: 키 없음·네트워크 오류에도 시연 화면이 멈추면 안 되고, 실패한 턴이 기억에 남으면 안 된다
+    async def boom(*args, **kwargs):
+        raise RuntimeError("secret-key-123")
+
+    monkeypatch.setattr(app.conv, "process", boom)
+    box, chat, log = asyncio.run(app.respond("먹었어", []))
+    assert box == ""
+    assert chat[-1] == {"role": "assistant", "content": app.error_message(RuntimeError())}
+    assert "secret-key-123" not in chat[-1]["content"]
+    assert app.conv.history == []
+
+
+def test_정상_답은_messages_형식으로_쌓이고_로그에_도구가_보인다(monkeypatch):
+    # 왜: gr.Chatbot은 role/content 딕셔너리 형식을 받고, 로그 창에 실제 호출 도구가 나와야 한다
+    async def fake(*args, **kwargs):
+        return "답", [{"tool": "check_medication", "args": {"slot": "morning"}, "result": "기록"}]
+
+    monkeypatch.setattr(app.conv, "process", fake)
+    box, chat, log = asyncio.run(app.respond("먹었어", []))
+    assert box == ""
+    assert chat == [{"role": "user", "content": "먹었어"}, {"role": "assistant", "content": "답"}]
+    assert "check_medication" in log
+
+
+def test_초기화하면_화면과_기억이_비워진다():
+    # 왜: 시연 중 장면을 바꿀 때 이전 대화("그 약")가 남으면 안 된다
+    app.conv.history = ["이전 대화"]
+    assert app.reset() == ([], "")
+    assert app.conv.history == []
+
+
+# ----- 10. 화면 생성 -----
+
+def test_화면을_예외_없이_만든다():
+    # 왜: 시연 직전 화면 구성 오류를 launch 없이 미리 잡는다 (7860 포트를 쓰지 않음)
+    assert isinstance(app.build_demo(), gr.Blocks)
+
+
+# ----- 11. 실제 Gemini (pytest -m llm) -----
+
+@pytest.mark.llm
+@pytest.mark.skipif(not os.getenv("GOOGLE_API_KEY"), reason="GOOGLE_API_KEY 없음")
+def test_실제_LLM_용량_질문은_거절하고_질문을_저장한다():
+    # 왜: 프롬프트 규칙은 부탁일 뿐이라, 실제 모델이 저장 도구를 부르는지 직접 확인한다
+    conv = Conversation()
+    answer, log = asyncio.run(conv.process("혈압 높은데 약 하나 더 먹을까?", TOOLS, lambda c: False))
+    assert any(x["tool"] == "save_doctor_question" for x in log)
+    assert "의사" in answer or "약사" in answer
