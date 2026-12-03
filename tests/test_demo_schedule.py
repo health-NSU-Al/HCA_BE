@@ -1,11 +1,13 @@
 """가상 시계 시연 진행 테스트 (이슈 #28, 시나리오 ③ ⑧). 디스코드와 LLM은 부르지 않는다."""
 
+import asyncio
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
 import pytest
 
+import app
 from agent.prompts import build_system_prompt
 from db import database
 from db.seed_fake_data import seed
@@ -165,3 +167,30 @@ def test_1400에_혈당_195가_오면_범위_밖으로_안내한다() -> None:
 
     assert "혈당 195" in notices[0]
     assert "벗어났어요" in notices[0]
+
+
+def test_화면의_1400_혈당_알림은_한_번이고_판정과_함께_저장한다() -> None:
+    """⑥ Given 13:00 / When 화면의 [다음 시각] / Then 195 알림 1개, 판정된 기록 1건."""
+    database.record_dose(DAY, "morning", "taken")
+    go_to("13:00")
+
+    chat, _ = app.next_time([])
+
+    assert len(chat) == 1
+    assert "벗어났어요" in chat[0]["content"]
+    with database.connect() as conn:
+        rows = conn.execute(
+            "SELECT judgement FROM measurement WHERE measured_at = ?", (f"{DAY} 14:00:00",)
+        ).fetchall()
+    assert [row["judgement"] for row in rows] == ["out"]
+
+
+def test_화면에서_재측정_값을_보내면_화면_출력_4칸을_돌려준다() -> None:
+    """① Given 07:30 재측정 대기 / When 화면에 "138/86" / Then 설명이 채팅에 추가된다."""
+    go_to("07:30")
+
+    outputs = asyncio.run(app.respond("138/86", []))
+
+    assert len(outputs) == 4
+    assert "138/86" in outputs[1][-1]["content"]
+

@@ -202,7 +202,7 @@ def test_respond로_승인_요청이_대기에_쌓인다(monkeypatch):
     # 왜: 실제 화면 경로(respond → approve)에서도 실행 없이 대기만 해야 한다
     fake = FakeLLM([_call({"start": START}), AIMessage("등록 버튼을 눌러 주세요")])
     monkeypatch.setattr(run_agent_mod, "make_llm", lambda: fake)
-    _, chat, log_text = asyncio.run(app.respond("내일 10시 진료 등록해줘", []))
+    _, chat, log_text, _ = asyncio.run(app.respond("내일 10시 진료 등록해줘", []))
     assert len(app.pending) == 1 and app.pending[0]["args"] == {"start": START}
     assert "[승인 대기]" in log_text
     assert _files() == [] and _rows() == []

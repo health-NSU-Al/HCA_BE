@@ -6,7 +6,7 @@ import asyncio
 import inspect
 import os
 import socket
-from datetime import date
+from datetime import date, datetime, time
 
 import pytest
 
@@ -15,7 +15,8 @@ import config
 from agent.run_agent import as_text
 from db import database
 from db.seed_fake_data import seed
-from mcp_server.device_server import RHYTHM_NOTICE, get_blood_pressure, get_glucose, get_heart_rate, push_reading
+from mcp_server.device_server import (RHYTHM_NOTICE, get_blood_pressure, get_glucose, get_heart_rate, push_demo_reading,
+                                      push_reading)
 
 DEVICE_TOOLS = [get_blood_pressure, get_glucose, get_heart_rate, push_reading]
 
@@ -175,5 +176,22 @@ def test_실제_서버로_혈압_조회(monkeypatch):
 
     async def ask():
         return await app.respond("이번 주 혈압 어땠어?", [])
-    _, _, log_text = asyncio.run(ask())
+    _, _, log_text, _ = asyncio.run(ask())
     assert "[get_blood_pressure]" in log_text
+
+
+# ----- 시연 장면 값·검색 도구 등록 -----
+
+def test_시연_시각의_기기_값은_가상_시각으로_한_번만_저장한다():
+    # 왜: 장면 ⑥ ⑦. 앱을 다시 켜고 같은 시각을 지나도 값이 두 개가 되면 리포트가 틀어진다
+    glucose_at = datetime.combine(date.today(), time(14, 0))
+    for _ in range(2):
+        assert "195" in push_demo_reading(glucose_at)
+        assert "119" in push_demo_reading(datetime.combine(date.today(), time(15, 20)))
+    assert push_demo_reading(datetime.combine(date.today(), time(8, 0))) is None
+    assert _count(f"SELECT COUNT(*) FROM measurement WHERE measured_at = '{date.today()} 14:00:00' AND glucose = 195") == 1
+    assert _count("SELECT COUNT(*) FROM rhythm_event") == 1
+
+
+def test_검색_도구가_등록돼_있다():
+    assert "search_health_docs" in [t.name for t in registry.TOOLS]
