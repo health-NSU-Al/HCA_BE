@@ -4,14 +4,18 @@
 사용 기술 4개: **도구 호출, RAG, MCP, LangGraph** (+ Gradio 화면, 디스코드 웹훅 알림).
 
 ## 문서 우선순위
-`docs/planning/결정사항.md` > `시나리오.md` > `기획서.md`
-- 기획서의 Ollama/qwen3 내용은 **이전 결정**이다. 현재 LLM은 결정사항.md 3장(Gemini, `langchain-google-genai`)을 따른다.
-- 폴더 구조·담당은 결정사항.md「파일 구조」, 테이블은 「ERD」를 따른다. (장 번호는 바뀔 수 있어 장 이름으로 부른다)
+`docs/planning/결정사항.md`(입구) + `docs/planning/결정사항/`(주제별) > `시나리오.md` > `기획서.md`
+- 기획서의 Ollama/qwen3 내용은 **이전 결정**이다. 현재 LLM은 `docs/planning/결정사항/기술스택.md`「LLM 설정」(Gemini, `langchain-google-genai`)을 따른다.
+- 폴더 구조는 `docs/planning/결정사항/파일구조.md`, 담당·합의한 함수 모양은 `역할분담.md`, 테이블은 `ERD.md`, 일정은 `일정.md`를 따른다. 미결 사항은 입구 문서 `결정사항.md`에 있다.
 
 ## 무엇을 언제 읽나 (필요할 때만 연다. @로 통째로 불러오지 않는다)
 | 하려는 일 | 읽을 파일 |
 |---|---|
-| 무엇을 만들지·담당·일정 | `docs/planning/결정사항.md` |
+| 결정 문서 지도·미결 사항 | `docs/planning/결정사항.md` |
+| 기술 스택·LLM 설정·`.env` | `docs/planning/결정사항/기술스택.md` |
+| 폴더 구조·담당·주차 | `docs/planning/결정사항/파일구조.md` |
+| 테이블·컬럼·제약 | `docs/planning/결정사항/ERD.md` |
+| 담당·합의한 함수 모양 / 일정 | `docs/planning/결정사항/역할분담.md`, `일정.md` |
 | 장면·시연 순서·알림 방식 | `docs/planning/시나리오.md` |
 | 도구 목록(8장)·LangGraph(9장)·테스트 7개(15장) | `docs/planning/기획서.md` |
 | 제출물·배점·감점 | `docs/requirements.md` |
@@ -21,7 +25,7 @@
 | 그 밖의 강의 요약(에이전트 기초·임베딩 등) | `docs/reference/` 목록은 `docs/README.md` |
 | 폴더별 규칙 | `.claude/rules/*.md` (해당 폴더 작업 시 자동 적용) |
 
-## 역할 분담 (결정사항.md「역할 분담」이 기준)
+## 역할 분담 (`docs/planning/결정사항/역할분담.md`가 기준)
 - **안민영**: RAG, LangGraph — `db/`, `rules/`, `rag/`, `graph/`, `sim/`
 - **권현진**: 도구 호출, MCP, 디스코드 — `agent/`, `tools/`, `mcp_server/`, `app.py`, `config.py`, `notify/`
 - 공통: DB 스키마 첫날 함께 확정, `tests/test_scenarios.py`, 보고서·발표
@@ -51,7 +55,7 @@ Mac은 `python3`, Windows는 `python`을 쓴다.
 - 브랜치: `타입/설명-작성자` (예: `feat/rag-search-Min_Yeong`)
 - 커밋 메시지: `타입: 한글 제목` + 본문(이전 상황 → 파일별 변경 → 테스트 → 검증 결과)
 - 커밋은 **논리적 변경 단위**로 나누고, 각 커밋은 단독으로 빌드·테스트가 돼야 한다.
-- 다른 팀원이 담당하는 파일을 고치면 그 팀원에게 공유하라고 알려 준다. 담당은 결정사항.md「역할 분담」·「파일 구조」의 (민영)/(현진) 표시와 각자의 `CLAUDE.local.md`로 확인한다.
+- 다른 팀원이 담당하는 파일을 고치면 그 팀원에게 공유하라고 알려 준다. 담당은 `docs/planning/결정사항/역할분담.md`·`파일구조.md`의 (민영)/(현진) 표시와 각자의 `CLAUDE.local.md`로 확인한다.
 - **DB 컬럼을 바꿀 때는 반드시 서로 알린다.** 미리 합의한 함수 모양(`send_discord(channel, kind) -> bool`, `record_dose(...) -> bool`, `get_dose(...)`)은 바꾸지 않는다. 상대 파일이 아직 없으면 print만 하는 가짜 함수로 두고 먼저 진행한다.
 - **커밋은 사용자가 요청할 때만 한다.** 훅이 `.env`·`docs/lectures/` 수정과 비밀값(API 키·웹훅 URL) 커밋을 막는다(`.claude/hooks/README.md`).
 - 모든 문서와 주석은 한국어. 발표 때 설명할 수 있도록 코드는 단순하게 쓰고 "왜 이렇게 짰는지"를 말할 수 있게 한다.

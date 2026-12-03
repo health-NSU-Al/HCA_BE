@@ -2,7 +2,7 @@
 
 - 출처: `docs/lectures/ch03_function_calling_code_points.pdf` (3장 2부, 14 · 15-1 · 15-2 · 16-1 · 17-2 · 17-3단계)
 - 주의: PDF의 코드는 슬라이드 이미지라 텍스트로 옮길 수 없다. 아래 코드는 **슬라이드 설명(덩어리 구조·포인트)을 바탕으로 우리 프로젝트 기준으로 줄여 다시 쓴 예시**이다. 정확한 원본은 PDF의 해당 슬라이드를 본다.
-- 우리와 달라지는 점: 수업은 transformers + `chat()`, 우리는 `ChatGoogleGenerativeAI(...).bind_tools(tools)` + `async` (결정사항.md 3장). **루프 구조·로그·승인·기억은 그대로.**
+- 우리와 달라지는 점: 수업은 transformers + `chat()`, 우리는 `ChatGoogleGenerativeAI(...).bind_tools(tools)` + `async` (`docs/planning/결정사항/기술스택.md`「LLM 설정」). **루프 구조·로그·승인·기억은 그대로.**
 
 ---
 

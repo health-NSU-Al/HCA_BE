@@ -9,7 +9,7 @@
 
 - **Phase 1 사전 준비(한 번)**: PDF → 가위(Chunking) → 숫자 변환(Embedding) → 창고(Vector DB). 수업 6~10단계.
 - **Phase 2 질문 처리(질문마다)**: 질문 → Embedding → 검색(Retrieval) → 프롬프트 결합 → LLM → 답. 수업 11~12단계.
-- 우리는 Phase 2를 `search_health_docs` **도구**로 만들어 `run_agent`가 호출하게 한다(결정사항.md「기술 스택」).
+- 우리는 Phase 2를 `search_health_docs` **도구**로 만들어 `run_agent`가 호출하게 한다(`docs/planning/결정사항/기술스택.md`).
 
 ## 6단계 — PDF 읽기
 
@@ -62,7 +62,7 @@ db = FAISS.load_local("rag/index", embeddings,
 핵심
 - **저장할 때와 열 때 임베딩 모델이 같아야** 한다(다르면 차원 불일치 오류). `distance_strategy`도 같아야 점수 해석이 같다.
 - `index.ntotal`로 벡터 개수 확인. 열 때 임베딩 진행 막대(Batches)가 뜨면 다시 임베딩한 것 → 잘못된 것.
-- 수업 4단계 주석: 임베딩은 MiniLM(384차원)에서 `BAAI/bge-m3`로 **그 한 줄만 바꾸면** 품질을 올릴 수 있지만 **창고는 새로 만들어야** 한다. 우리는 처음부터 bge-m3(결정사항.md「기술 스택」).
+- 수업 4단계 주석: 임베딩은 MiniLM(384차원)에서 `BAAI/bge-m3`로 **그 한 줄만 바꾸면** 품질을 올릴 수 있지만 **창고는 새로 만들어야** 한다. 우리는 처음부터 bge-m3(`docs/planning/결정사항/기술스택.md`).
 - 폴더(`rag/index/`)는 `.gitignore`. 팀원은 각자 `python rag/build_index.py`로 만든다.
 
 ## 11~12단계 — `query_rag` 4단계 (RAG_Pipeline 슬라이드 11~12)

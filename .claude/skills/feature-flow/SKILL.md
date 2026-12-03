@@ -33,5 +33,5 @@ disable-model-invocation: true
 - 마지막에 **"이번 작업을 AI 활용 장면으로 기록할까요?"** 라고 묻는다. 특히 실패 후 수정한 장면이 있었다면 권한다. 원하면 `ai-log` 스킬을 실행한다.
 
 ## 규칙
-- 각 에이전트에게 CLAUDE.md, 관련 `.claude/rules/`, `docs/planning/결정사항.md`를 먼저 읽도록 요청한다.
+- 각 에이전트에게 CLAUDE.md, 관련 `.claude/rules/`, `docs/planning/결정사항.md`와 `docs/planning/결정사항/`(역할분담·파일구조·ERD)를 먼저 읽도록 요청한다.
 - 커밋은 하지 않는다(사용자가 요청할 때만).

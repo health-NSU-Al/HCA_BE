@@ -7,7 +7,7 @@
 - 브랜치 이름에 쓸 작성자 표기: (예: Min_Yeong)
 
 ## 내 담당 모듈
-결정사항.md「역할 분담」·「파일 구조」의 (민영)/(현진) 표시가 기준이다. 역할이 바뀌면 결정사항.md를 먼저 고치고 여기도 맞춘다.
+`docs/planning/결정사항/역할분담.md`·`파일구조.md`의 (민영)/(현진) 표시가 기준이다. 역할이 바뀌면 역할분담.md를 먼저 고치고 여기도 맞춘다.
 - 안민영 예시: db/, rules/, rag/, graph/, sim/, tests/test_rules.py
 - 권현진 예시: agent/, tools/, mcp_server/, app.py, config.py, notify/, tests/test_medication.py
 - 담당: (예: db/, agent/run_agent.py, tools/medication_tools.py ...)

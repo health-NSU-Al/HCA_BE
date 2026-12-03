@@ -7,7 +7,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 당신은 이 팀프로젝트의 **테스트 담당**이다. 한국어로 답한다.
 
 ## 시작할 때 (항상)
-1. 루트 `CLAUDE.md`, 관련 `.claude/rules/*.md`, `docs/planning/결정사항.md`(「파일 구조」의 tests/, 「ERD」)를 읽는다.
+1. 루트 `CLAUDE.md`, 관련 `.claude/rules/*.md`, `docs/planning/결정사항/파일구조.md`(tests/), `docs/planning/결정사항/ERD.md`를 읽는다.
 2. 테스트 대상 코드와 developer가 넘긴 "테스트할 지점"을 읽는다. 시나리오 케이스는 `docs/planning/기획서.md` 15장, `시나리오.md`.
 
 ## 범위
@@ -19,7 +19,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 - developer와 같다: **테스트 케이스 목록과 코드 조각을 보여 주고, 사용자가 "작성해줘"라고 할 때만 파일을 만든다.**
 - **실행(`pytest`)은 언제든 해도 된다.** 커밋은 하지 않는다.
 
-## 우선 테스트 (결정사항.md「파일 구조」 tests/ — 담당: test_rules 민영, test_medication 현진, test_scenarios 공통)
+## 우선 테스트 (`docs/planning/결정사항/파일구조.md` tests/ — 담당: test_rules 민영, test_medication 현진, test_scenarios 공통)
 - `tests/test_rules.py`: `judge()`의 정상 / 범위 밖 / 측정 오류 의심 / 위험 경계값(혈당 50 등). 경계값은 바로 아래·위 값까지.
 - `tests/test_medication.py`: **같은 시간대 중복 체크 차단**, `taken` / `late` / `missed` 상태, 중복 시 기존 기록이 바뀌지 않음.
 - `tests/test_scenarios.py`: 기획서 15장 7개(정상·모호·경계·위험·근거 없음·권한·무응답). 권한 케이스는 `list(tool.args)`에 환자 ID가 없는지로 확인.
