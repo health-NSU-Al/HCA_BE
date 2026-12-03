@@ -1,46 +1,18 @@
-"""복약 도구: 오늘 약 조회, 복용 체크(중복 차단). 시나리오 ⑤."""
+"""복약 도구: 오늘 약 조회, 복용 체크(중복 차단). 시나리오 ⑤ ⑧."""
 from datetime import datetime
 
 from langchain_core.tools import tool
 
-import config
+from db.database import get_dose, get_medications, record_dose
 
 SLOT_KO = {"morning": "아침", "evening": "저녁"}
+# 조회 결과에 쓸 상태별 문장 (DOSE_LOG.status: taken / late / missed)
+STATUS_KO = {"taken": "{t}에 드셨어요", "late": "{t}에 늦게 드셨어요", "missed": "놓친 걸로 기록돼 있어요"}
 
 
 def _now() -> datetime:
     # shortcut: 실제 시계, sim/virtual_clock.py(민영) 생기면 가상 시계로 교체
     return datetime.now()
-
-
-# ===== [DB 개발 후 삭제] 민영 db/database.py가 생기면 이 블록을 지우고 아래 한 줄로 바꾼다 =====
-# from db.database import record_dose, get_dose, get_medications
-_FAKE_MEDS = [  # 시나리오 2장 가상 처방
-    {"ingredient": "텔미사르탄", "purpose": "혈압", "slot": "morning"},
-    {"ingredient": "비소프롤롤", "purpose": "심박수·혈압", "slot": "morning"},
-    {"ingredient": "리바록사반", "purpose": "심방세동 항응고", "slot": "morning"},
-    {"ingredient": "메트포르민 서방정", "purpose": "혈당", "slot": "evening"},
-    {"ingredient": "아토르바스타틴", "purpose": "콜레스테롤", "slot": "evening"},
-]
-_FAKE_DOSES = {}  # (patient_id, dose_date, slot) → dict. 키가 DB의 UNIQUE 제약 역할
-
-
-def get_medications(slot):
-    return [m for m in _FAKE_MEDS if m["slot"] == slot]
-
-
-def record_dose(dose_date, slot, status) -> bool:  # 합의한 모양. 이미 있으면 False
-    key = (config.PATIENT_ID, dose_date, slot)
-    if key in _FAKE_DOSES:
-        return False
-    _FAKE_DOSES[key] = {"dose_date": dose_date, "slot": slot, "status": status,
-                        "checked_at": _now().strftime("%Y-%m-%d %H:%M:%S")}
-    return True
-
-
-def get_dose(dose_date, slot) -> dict | None:  # 합의한 모양
-    return _FAKE_DOSES.get((config.PATIENT_ID, dose_date, slot))
-# ===== [DB 개발 후 삭제] 끝 =====
 
 
 def _hhmm(dose: dict) -> str:
@@ -54,10 +26,11 @@ def get_today_medications() -> str:
     today = _now().strftime("%Y-%m-%d")
     lines = []
     for slot, ko in SLOT_KO.items():
-        names = ", ".join(m["ingredient"] for m in get_medications(slot))
+        meds = get_medications(slot)
+        names = ", ".join(m["ingredient"] for m in meds)
         dose = get_dose(today, slot)
-        state = f"{_hhmm(dose)}에 드셨어요" if dose else "아직 기록이 없어요"
-        lines.append(f"{ko} 약({names}): {state}.")
+        state = STATUS_KO[dose["status"]].format(t=_hhmm(dose)) if dose else "아직 기록이 없어요"
+        lines.append(f"{ko} 약 {len(meds)}종({names}): {state}.")
     return "\n".join(lines)
 
 
@@ -72,8 +45,12 @@ def check_medication(slot: str) -> str:
         return '시간대를 알 수 없어요. 아침이면 "morning", 저녁이면 "evening"으로 다시 요청하세요.'
     today = _now().strftime("%Y-%m-%d")
     ko = SLOT_KO[slot]
+    # False = 이미 taken/late 기록이 있음. missed 기록은 DB가 late로 바꾸고 True를 준다 (민영 #7)
     if not record_dose(today, slot, "taken"):
         # 중복은 새로 쓰지 않고 먼저 기록된 시각을 알려 준다 (두 번 복용 방지, 시나리오 ⑤)
         return f"{ko} 약은 오늘 {_hhmm(get_dose(today, slot))}에 이미 드신 걸로 기록돼 있어요. 또 드시면 안 돼요."
+    dose = get_dose(today, slot)
     count = len(get_medications(slot))
-    return f"{ko} 약 {count}종을 {_hhmm(get_dose(today, slot))}에 드신 걸로 기록했어요."
+    if dose["status"] == "late":  # 놓침 알림 뒤의 복용 (시나리오 ⑧)
+        return f"{ko} 약 {count}종을 {_hhmm(dose)}에 늦게 드신 걸로 기록했어요."
+    return f"{ko} 약 {count}종을 {_hhmm(dose)}에 드신 걸로 기록했어요."

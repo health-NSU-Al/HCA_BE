@@ -2,10 +2,14 @@
 
 화면(껍데기)과 에이전트(두뇌)를 나눠 두어 에이전트만 갈아 끼울 수 있다 (수업 3장 16-1단계).
 """
+from datetime import date
+
 import gradio as gr
 
 from agent.memory import Conversation
 from agent.tool_registry import TOOLS
+from db import database
+from db.seed_fake_data import seed
 
 # shortcut: 대화 기억이 전역 하나라 사용자 1명(시연)만 가정. 여러 명이 쓰면 gr.State로 옮긴다
 conv = Conversation()
@@ -69,5 +73,14 @@ def build_demo():
     return demo
 
 
+def ensure_db():
+    # 처방이 없으면(처음 실행, 빈 DB 파일) 가상 데이터(처방 5종, 지난 2주 기록)를 만든다.
+    # 파일이 있는지가 아니라 내용으로 판단한다: sqlite는 연결만 해도 빈 파일을 만들기 때문
+    database.init_db()
+    if not database.get_medications("morning"):
+        seed(date.today())
+
+
 if __name__ == "__main__":
+    ensure_db()
     build_demo().launch()  # 기본값은 내 컴퓨터에서만 열림 (share=True로 공개 주소를 만들지 않는다)
