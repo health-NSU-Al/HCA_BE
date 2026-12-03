@@ -3,10 +3,10 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
 from pathlib import Path
 
 import config
+from sim.virtual_clock import clock
 
 DB_PATH = Path(__file__).resolve().parents[2] / "health.db"  # .gitignore의 *.db
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
@@ -72,7 +72,7 @@ def record_dose(dose_date: str, slot: str, status: str) -> bool:
         SET status = 'late', checked_at = excluded.checked_at
         WHERE dose_log.status = 'missed' AND excluded.status != 'missed'
     """
-    checked_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")  # 가상 시계가 생기면 교체
+    checked_at = clock.now().strftime("%Y-%m-%d %H:%M:%S")  # 시연 중에는 가상 시각
     values = (config.PATIENT_ID, dose_date, slot, status, checked_at)
     with connect() as conn:
         return conn.execute(query, values).rowcount == 1
