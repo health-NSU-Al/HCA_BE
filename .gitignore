@@ -18,6 +18,10 @@ docs/lectures/
 # 발표 양식 예시 원본 (내용은 docs/presentation/발표자료.md에 정리)
 docs/ppt/
 
+# RAG 원본 중 커밋하지 않는 것: 학회 진료지침(저작권), 제품 설명서 IN_*(그림뿐이거나 주의사항과 중복)
+src/rag/docs/질병 정보/
+src/rag/docs/*/IN_*.pdf
+
 # 개인 설정
 CLAUDE.local.md
 .claude/settings.local.json
