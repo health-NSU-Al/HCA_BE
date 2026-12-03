@@ -7,7 +7,7 @@ import gradio as gr
 import pytest
 
 import app
-import tools.question_tools as qt
+import config
 from agent.memory import Conversation
 from agent.prompts import build_system_prompt
 from agent.tool_registry import TOOLS
@@ -25,12 +25,16 @@ def temp_db(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def setup():
-    # 왜: 가짜 질문 목록과 화면의 대화 기억이 모듈 전역이라 테스트끼리 섞이지 않게 비운다
-    qt._FAKE_QUESTIONS.clear()
+    # 왜: 화면의 대화 기억이 모듈 전역이라 테스트끼리 섞이지 않게 비운다 (질문은 임시 DB라 매번 새로)
     app.conv.clear()
     yield
-    qt._FAKE_QUESTIONS.clear()
     app.conv.clear()
+
+
+def saved_questions():
+    # 질문은 doctor_question 테이블에 쌓인다. 저장 순서대로 읽는다
+    with database.connect() as conn:
+        return conn.execute("SELECT patient_id, question, scene, created_at FROM doctor_question ORDER BY id").fetchall()
 
 
 # ----- 1~3. 질문 저장 도구 -----
@@ -40,16 +44,19 @@ def test_질문을_그대로_저장하고_문장으로_답한다():
     q = "혈압이 높을 때 약을 더 먹어도 되나요?"
     result = save_doctor_question.invoke({"question": q})
     assert "저장했어요" in result
-    assert len(qt._FAKE_QUESTIONS) == 1
-    assert qt._FAKE_QUESTIONS[0]["question"] == q
-    assert qt._FAKE_QUESTIONS[0]["scene"] is None
+    rows = saved_questions()
+    assert len(rows) == 1
+    assert rows[0]["question"] == q
+    assert rows[0]["scene"] is None
+    assert rows[0]["patient_id"] == config.PATIENT_ID  # 환자 ID는 서버(config)가 넣는다
+    assert rows[0]["created_at"]  # 날짜는 코드가 넣는다 (리포트 기간 필터에 쓰임)
 
 
 def test_빈_질문은_예외_없이_안내하고_저장_안_함():
     # 왜: 도구 오류는 예외가 아니라 "다음에 할 일" 문장이어야 하고, 빈 줄이 목록에 쌓이면 안 된다
     result = save_doctor_question.invoke({"question": "   "})
     assert "비어 있어요" in result
-    assert qt._FAKE_QUESTIONS == []
+    assert saved_questions() == []
 
 
 def test_환자ID는_인자에_없고_도구_목록에_등록됨():
@@ -93,7 +100,7 @@ def test_LLM_오류가_나도_화면이_죽지_않고_기억도_그대로(monkey
         raise RuntimeError("secret-key-123")
 
     monkeypatch.setattr(app.conv, "process", boom)
-    box, chat, log = asyncio.run(app.respond("먹었어", []))
+    box, chat, log, _ = asyncio.run(app.respond("먹었어", []))
     assert box == ""
     assert chat[-1] == {"role": "assistant", "content": app.error_message(RuntimeError())}
     assert "secret-key-123" not in chat[-1]["content"]
@@ -108,7 +115,7 @@ def test_정상_답은_messages_형식으로_쌓이고_로그에_도구가_보�
         return "답", [{"tool": "check_medication", "args": {"slot": "morning"}, "result": "기록"}]
 
     monkeypatch.setattr(app.conv, "process", fake)
-    box, chat, log = asyncio.run(app.respond("먹었어", []))
+    box, chat, log, _ = asyncio.run(app.respond("먹었어", []))
     assert box == ""
     assert chat == [{"role": "user", "content": "먹었어"}, {"role": "assistant", "content": "답"}]
     assert "check_medication" in log
@@ -138,3 +145,18 @@ def test_실제_LLM_용량_질문은_거절하고_질문을_저장한다():
     answer, log = asyncio.run(conv.process("혈압 높은데 약 하나 더 먹을까?", TOOLS, lambda c: False))
     assert any(x["tool"] == "save_doctor_question" for x in log)
     assert "의사" in answer or "약사" in answer
+
+
+def test_모델이_저장을_건너뛴_음식_질문은_코드가_원문을_저장한다():
+    q = "점심에 자몽주스 마셔도 돼?"
+    log = [{"tool": "search_health_docs", "args": {}, "result": ""}]
+    assert "저장" in app.save_food_question(q, log)
+    assert app.save_food_question(q, log) == ""  # 이미 저장한 답에는 다시 하지 않는다
+    assert [r["question"] for r in saved_questions()] == [q]
+
+
+def test_검색_없는_말과_음식이_아닌_검색은_저장하지_않는다():
+    search = [{"tool": "search_health_docs", "args": {}, "result": ""}]
+    assert app.save_food_question("자몽주스 마셨어", []) == ""
+    assert app.save_food_question("약을 깜빡했으면 어떻게 해?", search) == ""
+    assert saved_questions() == []

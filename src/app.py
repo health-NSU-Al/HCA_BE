@@ -3,6 +3,7 @@
 화면(껍데기)과 에이전트(두뇌)를 나눠 두어 에이전트만 갈아 끼울 수 있다 (수업 3장 16-1단계).
 """
 import asyncio
+import re
 from datetime import date
 
 import gradio as gr
@@ -14,8 +15,13 @@ from agent.run_agent import as_text
 from agent.tool_registry import TOOLS, load_tools
 from db import database
 from db.seed_fake_data import seed
+from rag.search import INDEX_DIR, load_index
+from mcp_server.device_server import push_demo_reading
 from sim.demo_schedule import go_to_next_time, start_day, sync_after_chat, time_label
+from sim.virtual_clock import clock
 from tools.calendar_tools import ics_path, parse_start
+from tools.question_tools import save_doctor_question
+from tools.report_tools import report_path
 
 # shortcut: 대화 기억이 전역 하나라 사용자 1명(시연)만 가정. 여러 명이 쓰면 gr.State로 옮긴다
 conv = Conversation()
@@ -86,12 +92,31 @@ def error_message(e: Exception) -> str:
             "급한 증상이 있으면 119 또는 의료진에게 연락하세요.")
 
 
+# shortcut: 낱말로만 가린다. 놓치는 표현이 나오면 낱말을 더한다
+FOOD_QUESTION = re.compile(r"주스|자몽|술|커피|우유|음식|마셔|마시")
+
+
+def save_food_question(message: str, log: list) -> str:
+    """음식·약 질문을 검색했는데 모델이 저장을 건너뛰면 코드가 원문을 저장한다 (시나리오 ④ → ⑨).
+
+    답에 덧붙일 안내 문장을 돌려준다. 저장할 일이 없으면 빈 문자열.
+    """
+    used = [x["tool"] for x in log]
+    if "search_health_docs" not in used or "save_doctor_question" in used or not FOOD_QUESTION.search(message):
+        return ""
+    result = save_doctor_question.invoke({"question": message})
+    log.append({"tool": "save_doctor_question", "args": {"question": message}, "result": result})
+    return "\n\n이 질문은 진료 때 물어볼 질문 목록에 저장해 두었어요."
+
+
 async def respond(message, chat_history):
     if not message.strip():
-        return "", chat_history, gr.skip()
+        return "", chat_history, gr.skip(), gr.skip()
     pending.clear()  # 새 질문이 오면 이전 승인 요청은 버린다
+    log = []
     try:
         answer, log = await conv.process(message, active_tools, approve)
+        answer += save_food_question(message, log)
         log_text = format_log(log)
     except Exception as e:  # 실패한 턴은 기억에 남지 않는다 (process가 끝나야 history를 바꿈)
         answer = error_message(e)
@@ -101,12 +126,24 @@ async def respond(message, chat_history):
     sync_after_chat()  # 채팅에서 복용을 기록했으면 알림 플로우를 끝낸다. 오류가 난 턴에도 확인한다
     chat_history = chat_history + [{"role": "user", "content": message},
                                    {"role": "assistant", "content": answer}]
-    return "", chat_history, log_text
+    return "", chat_history, log_text, report_file(log)
+
+
+def report_file(log):
+    # 이번 답에서 리포트를 만들었으면 다운로드 칸에 PDF를 띄운다
+    path = report_path()
+    # 성공 문장일 때만 띄운다: 실패했는데 아침에 만든 같은 날짜 PDF가 새 것처럼 보이면 안 된다
+    if any(x["tool"] == "make_report" and "PDF를 만들었어요" in x["result"] for x in log) and path.exists():
+        return gr.update(value=str(path), visible=True)
+    return gr.skip()
 
 
 def next_time(chat_history):
     """가상 시계를 다음 시연 시각으로 넘기고, 알림을 토스트와 채팅창에 보여 준다."""
-    for notice in go_to_next_time():
+    notices = go_to_next_time()
+    if reading := push_demo_reading(clock.now()):  # 장면 ⑥ ⑦의 기기 값
+        notices.append(reading)
+    for notice in notices:
         gr.Info(notice, duration=10)
         chat_history = chat_history + [{"role": "assistant",
                                         "content": f"🔔 [{time_label()}] {notice}"}]
@@ -138,11 +175,11 @@ def build_demo():
                     with gr.Row():
                         ok_btn = gr.Button("등록", variant="primary")
                         no_btn = gr.Button("취소")
-                ics_file = gr.File(label="캘린더 파일 (.ics)", visible=False)
+                ics_file = gr.File(label="파일 (캘린더 .ics / 리포트 PDF)", visible=False)
             with gr.Column(scale=2):
                 log_box = gr.Textbox(label="도구 호출 로그", lines=22, interactive=False)
-        send.click(respond, [box, chat], [box, chat, log_box]).then(show_pending, None, [approve_box, approve_md])
-        box.submit(respond, [box, chat], [box, chat, log_box]).then(show_pending, None, [approve_box, approve_md])
+        send.click(respond, [box, chat], [box, chat, log_box, ics_file]).then(show_pending, None, [approve_box, approve_md])
+        box.submit(respond, [box, chat], [box, chat, log_box, ics_file]).then(show_pending, None, [approve_box, approve_md])
         clear.click(reset, None, [chat, log_box]).then(show_pending, None, [approve_box, approve_md])
         ok_btn.click(confirm, [chat], [chat, approve_box, ics_file])
         no_btn.click(cancel, [chat], [chat, approve_box])
@@ -161,6 +198,8 @@ def ensure_db():
 if __name__ == "__main__":
     ensure_db()
     start_day()
+    if (INDEX_DIR / "index.faiss").exists():
+        load_index()  # 첫 검색 질문에서 임베딩 모델을 올리느라 멈추지 않게 미리 연다
     active_tools = asyncio.run(load_tools())
     print("[도구]", [t.name for t in active_tools])
     build_demo().launch()  # 기본값은 내 컴퓨터에서만 열림 (share=True로 공개 주소를 만들지 않는다)

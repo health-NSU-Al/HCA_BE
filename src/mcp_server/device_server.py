@@ -23,7 +23,7 @@ RHYTHM_NOTICE = "기록해 두었어요. 진료 때 보여 드릴게요. 가슴 
 
 
 def _now() -> datetime:
-    # shortcut: 실제 시계, sim/virtual_clock.py(민영) 생기면 가상 시계로 교체
+    # 서버는 별도 프로세스라 앱의 가상 시계를 볼 수 없다. 시연 값의 시각은 앱이 measured_at으로 넘긴다
     return datetime.now()
 
 
@@ -120,7 +120,7 @@ def get_heart_rate(days: int = 7) -> str:
 
 @mcp.tool()
 def push_reading(kind: str, systolic: int | None = None, diastolic: int | None = None,
-                 glucose: int | None = None, pulse: int | None = None) -> str:
+                 glucose: int | None = None, pulse: int | None = None, measured_at: str | None = None) -> str:
     """측정기·플로우 B 전용: 새 측정값을 저장한다. (LLM 도구 목록에는 넣지 않는다)
 
     Args:
@@ -128,8 +128,9 @@ def push_reading(kind: str, systolic: int | None = None, diastolic: int | None =
             "hr"(맥박: pulse) / "rhythm"(워치 불규칙 리듬 알림: pulse=그때 심박)
         systolic: 수축기 혈압. 예: 138
         diastolic: 이완기 혈압. 예: 86
-        glucose: 혈당 mg/dL. 예: 162
+        glucose: 혈당 mg/dL. 예: 195
         pulse: 맥박(회/분). 예: 72
+        measured_at: 측정 시각 "YYYY-MM-DD HH:MM:SS". 생략하면 지금(실제 시각)
     """
     need = {"bp": (systolic, diastolic), "glucose": (glucose,), "hr": (pulse,), "rhythm": (pulse,)}
     if kind not in need:
@@ -137,18 +138,43 @@ def push_reading(kind: str, systolic: int | None = None, diastolic: int | None =
     values = [v for v in (systolic, diastolic, glucose, pulse) if v is not None]
     if any(v is None for v in need[kind]) or any(not 0 < v < 1000 for v in values):
         return f"{kind}에 필요한 값이 없거나 범위를 벗어났어요. 값을 확인해 다시 보내세요."
-    now = _now().strftime("%Y-%m-%d %H:%M:%S")
+    now = measured_at or _now().strftime("%Y-%m-%d %H:%M:%S")
     with connect() as conn:
         if kind == "rhythm":
             cur = conn.execute("INSERT INTO rhythm_event (patient_id, occurred_at, heart_rate) VALUES (?, ?, ?)",
                                (config.PATIENT_ID, now, pulse))
             return f"불규칙 리듬 알림을 기록했어요 (rhythm_event id={cur.lastrowid})."
-        # judgement는 비워 둔다. 판정은 rules.judge()를 부르는 플로우 B(민영)가 채운다
+        # judgement는 비워 둔다. 판정은 rules의 judge_bp·judge_glucose를 부르는 플로우 B(민영)가 채운다
         cur = conn.execute(
             "INSERT INTO measurement (patient_id, kind, systolic, diastolic, glucose, pulse, measured_at, source) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, 'device')",
             (config.PATIENT_ID, kind, systolic, diastolic, glucose, pulse, now))
         return f"{kind} 측정값을 저장했어요 (measurement id={cur.lastrowid})."
+
+
+# 시연 장면의 기기 값 (시나리오 ⑥ ⑦). ① 재측정은 플로우 B가 있어야 해서 넣지 않는다
+DEMO_READINGS = {
+    "14:00": ({"kind": "glucose", "glucose": 195}, "혈당 195 mg/dL 측정값이 들어왔어요."),
+    "15:20": ({"kind": "rhythm", "pulse": 128}, f"워치 불규칙 리듬 알림: {RHYTHM_NOTICE}"),
+}
+
+
+def push_demo_reading(moment: datetime) -> str | None:
+    """가상 시각이 장면 시각이면 그 값을 한 번만 저장하고 화면에 띄울 문장을 돌려준다."""
+    found = DEMO_READINGS.get(f"{moment:%H:%M}")
+    if not found:
+        return None
+    reading, notice = found
+    at = f"{moment:%Y-%m-%d %H:%M}:00"
+    table, column = (("rhythm_event", "occurred_at") if reading["kind"] == "rhythm"
+                     else ("measurement", "measured_at"))
+    with connect() as conn:
+        # 앱을 다시 켜고 같은 시각을 지나도 중복 저장하지 않는다
+        exists = conn.execute(f"SELECT 1 FROM {table} WHERE patient_id = ? AND {column} = ?",
+                              (config.PATIENT_ID, at)).fetchone()
+    if not exists:
+        push_reading(**reading, measured_at=at)
+    return notice
 
 
 if __name__ == "__main__":
