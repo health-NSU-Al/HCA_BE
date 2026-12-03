@@ -28,3 +28,6 @@ CLAUDE.local.md
 
 # OS
 .DS_Store
+
+# 원본 스크린샷(개인 정보가 보임). 잘라낸 사본 scene*.png만 커밋한다
+docs/presentation/captures/스크린샷*
