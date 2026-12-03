@@ -14,6 +14,7 @@ from agent.run_agent import as_text
 from agent.tool_registry import TOOLS, load_tools
 from db import database
 from db.seed_fake_data import seed
+from rag.search import INDEX_DIR, load_index
 from mcp_server.device_server import push_demo_reading
 from sim.demo_schedule import go_to_next_time, start_day, sync_after_chat, time_label
 from sim.virtual_clock import clock
@@ -177,6 +178,8 @@ def ensure_db():
 if __name__ == "__main__":
     ensure_db()
     start_day()
+    if (INDEX_DIR / "index.faiss").exists():
+        load_index()  # 첫 검색 질문에서 임베딩 모델을 올리느라 멈추지 않게 미리 연다
     active_tools = asyncio.run(load_tools())
     print("[도구]", [t.name for t in active_tools])
     build_demo().launch()  # 기본값은 내 컴퓨터에서만 열림 (share=True로 공개 주소를 만들지 않는다)
