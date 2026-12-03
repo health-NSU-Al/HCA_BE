@@ -8,6 +8,13 @@ from agent.prompts import build_system_prompt
 NEED_APPROVAL = {"add_calendar_event"}
 
 
+def as_text(result) -> str:
+    """도구 결과를 글자로. MCP 도구는 [{"type": "text", "text": ...}] 조각 목록을 돌려주므로 글만 뽑는다."""
+    if isinstance(result, list):
+        return "\n".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in result)
+    return str(result)
+
+
 async def run_agent(question, history, tool_list, approve_fn, max_iters=5):
     """질문 하나를 끝까지 처리한다. 반환: (최종 답, 전체 메시지, 도구 로그)"""
     tmap = {t.name: t for t in tool_list}
@@ -30,7 +37,10 @@ async def run_agent(question, history, tool_list, approve_fn, max_iters=5):
                 try:
                     result = await tmap[c["name"]].ainvoke(c["args"])
                 except Exception as e:
-                    result = f"[도구 실행 오류] {e}. 인자 형식을 확인하세요."
-            log.append({"tool": c["name"], "args": c["args"], "result": str(result)})
-            messages.append(ToolMessage(str(result), tool_call_id=c["id"]))
+                    # 원문 예외(e)는 길고 내부 정보가 섞일 수 있어 종류만 쓴다. 같은 호출을 되풀이하지 않게 안내한다
+                    result = (f"[도구 실행 오류] {type(e).__name__}. 인자가 틀렸으면 고쳐서 한 번만 다시 부르고, "
+                              "아니면 다시 부르지 말고 지금은 확인할 수 없다고 사용자에게 알리세요.")
+            result = as_text(result)
+            log.append({"tool": c["name"], "args": c["args"], "result": result})
+            messages.append(ToolMessage(result, tool_call_id=c["id"]))
     return "[중단] 반복 한도를 넘었어요.", messages, log
