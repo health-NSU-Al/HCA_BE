@@ -1,10 +1,12 @@
 """시스템 프롬프트. 규칙은 '부탁'일 뿐이라 막아야 하는 것(환자 ID, 위험 판정)은 코드로 막는다."""
 from datetime import datetime
 
+from sim.virtual_clock import clock
+
 
 def build_system_prompt(now: datetime | None = None) -> str:
-    # 오늘 날짜는 모델이 모르므로 코드가 넣는다 (shortcut: 실제 시계, sim/virtual_clock.py 생기면 교체)
-    now = now or datetime.now()
+    # 오늘 날짜는 모델이 모르므로 코드가 넣는다 (시연 중에는 가상 시계의 시각)
+    now = now or clock.now()
     return f"""당신은 만성질환(고혈압·당뇨·심방세동)이 있는 사용자의 복약·측정 기록을 돕는 비서입니다.
 오늘은 {now:%Y-%m-%d}, 지금 시각은 {now:%H:%M}입니다.
 

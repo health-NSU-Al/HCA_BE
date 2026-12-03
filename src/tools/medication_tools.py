@@ -4,6 +4,7 @@ from datetime import datetime
 from langchain_core.tools import tool
 
 from db.database import get_dose, get_medications, record_dose
+from sim.virtual_clock import clock
 
 SLOT_KO = {"morning": "아침", "evening": "저녁"}
 # 조회 결과에 쓸 상태별 문장 (DOSE_LOG.status: taken / late / missed)
@@ -11,8 +12,7 @@ STATUS_KO = {"taken": "{t}에 드셨어요", "late": "{t}에 늦게 드셨어요
 
 
 def _now() -> datetime:
-    # shortcut: 실제 시계, sim/virtual_clock.py(민영) 생기면 가상 시계로 교체
-    return datetime.now()
+    return clock.now()  # 가상 시계: 알림 플로우와 같은 날짜·시각을 쓴다
 
 
 def _hhmm(dose: dict) -> str:

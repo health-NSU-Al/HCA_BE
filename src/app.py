@@ -14,6 +14,7 @@ from agent.run_agent import as_text
 from agent.tool_registry import TOOLS, load_tools
 from db import database
 from db.seed_fake_data import seed
+from sim.demo_schedule import go_to_next_time, start_day, sync_after_chat, time_label
 from tools.calendar_tools import ics_path, parse_start
 from tools.report_tools import report_path
 
@@ -99,6 +100,7 @@ async def respond(message, chat_history):
         pending.clear()  # 답이 실패했는데 승인 칸만 뜨면 헷갈린다
         # 도구가 실행된 뒤 LLM이 실패했을 수도 있어 "도구를 안 썼다"고 말하지 않는다
         log_text = "(오류가 나서 이번 도구 기록을 가져오지 못했어요. 도구가 이미 실행됐을 수 있어요)"
+    sync_after_chat()  # 채팅에서 복용을 기록했으면 알림 플로우를 끝낸다. 오류가 난 턴에도 확인한다
     chat_history = chat_history + [{"role": "user", "content": message},
                                    {"role": "assistant", "content": answer}]
     return "", chat_history, log_text, report_file(log)
@@ -113,6 +115,15 @@ def report_file(log):
     return gr.skip()
 
 
+def next_time(chat_history):
+    """가상 시계를 다음 시연 시각으로 넘기고, 알림을 토스트와 채팅창에 보여 준다."""
+    for notice in go_to_next_time():
+        gr.Info(notice, duration=10)
+        chat_history = chat_history + [{"role": "assistant",
+                                        "content": f"🔔 [{time_label()}] {notice}"}]
+    return chat_history, time_label()
+
+
 def reset():
     conv.clear()
     pending.clear()
@@ -122,7 +133,9 @@ def reset():
 def build_demo():
     with gr.Blocks(title="복약·측정 기록 에이전트 (가상 데이터)") as demo:
         gr.Markdown("## 복약·측정 기록 에이전트\n가상 사용자·가상 데이터로 동작합니다. 진단·처방·용량 판단은 하지 않아요.")
-        # TODO(민영 가상 시계): 시계 표시·시간 넘기기 버튼, 알림 토스트 자리
+        with gr.Row():
+            clock_box = gr.Textbox(label="가상 시각", value=time_label, interactive=False)
+            next_button = gr.Button("다음 시각 ▶")
         with gr.Row():
             with gr.Column(scale=3):
                 chat = gr.Chatbot(label="대화", height=480)
@@ -144,6 +157,7 @@ def build_demo():
         clear.click(reset, None, [chat, log_box]).then(show_pending, None, [approve_box, approve_md])
         ok_btn.click(confirm, [chat], [chat, approve_box, ics_file])
         no_btn.click(cancel, [chat], [chat, approve_box])
+        next_button.click(next_time, [chat], [chat, clock_box])
     return demo
 
 
@@ -157,6 +171,7 @@ def ensure_db():
 
 if __name__ == "__main__":
     ensure_db()
+    start_day()
     active_tools = asyncio.run(load_tools())
     print("[도구]", [t.name for t in active_tools])
     build_demo().launch()  # 기본값은 내 컴퓨터에서만 열림 (share=True로 공개 주소를 만들지 않는다)
