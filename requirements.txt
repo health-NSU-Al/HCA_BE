@@ -1,0 +1,5 @@
+# 이슈 #2(에이전트 골격 + 복약 도구)에서 쓰는 것만. 기능이 늘 때 함께 추가한다.
+langchain-core
+langchain-google-genai
+python-dotenv
+pytest
