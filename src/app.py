@@ -3,6 +3,7 @@
 화면(껍데기)과 에이전트(두뇌)를 나눠 두어 에이전트만 갈아 끼울 수 있다 (수업 3장 16-1단계).
 """
 import asyncio
+import re
 from datetime import date
 
 import gradio as gr
@@ -19,6 +20,7 @@ from mcp_server.device_server import push_demo_reading
 from sim.demo_schedule import go_to_next_time, start_day, sync_after_chat, time_label
 from sim.virtual_clock import clock
 from tools.calendar_tools import ics_path, parse_start
+from tools.question_tools import save_doctor_question
 from tools.report_tools import report_path
 
 # shortcut: 대화 기억이 전역 하나라 사용자 1명(시연)만 가정. 여러 명이 쓰면 gr.State로 옮긴다
@@ -90,6 +92,23 @@ def error_message(e: Exception) -> str:
             "급한 증상이 있으면 119 또는 의료진에게 연락하세요.")
 
 
+# shortcut: 낱말로만 가린다. 놓치는 표현이 나오면 낱말을 더한다
+FOOD_QUESTION = re.compile(r"주스|자몽|술|커피|우유|음식|마셔|마시")
+
+
+def save_food_question(message: str, log: list) -> str:
+    """음식·약 질문을 검색했는데 모델이 저장을 건너뛰면 코드가 원문을 저장한다 (시나리오 ④ → ⑨).
+
+    답에 덧붙일 안내 문장을 돌려준다. 저장할 일이 없으면 빈 문자열.
+    """
+    used = [x["tool"] for x in log]
+    if "search_health_docs" not in used or "save_doctor_question" in used or not FOOD_QUESTION.search(message):
+        return ""
+    result = save_doctor_question.invoke({"question": message})
+    log.append({"tool": "save_doctor_question", "args": {"question": message}, "result": result})
+    return "\n\n이 질문은 진료 때 물어볼 질문 목록에 저장해 두었어요."
+
+
 async def respond(message, chat_history):
     if not message.strip():
         return "", chat_history, gr.skip(), gr.skip()
@@ -97,6 +116,7 @@ async def respond(message, chat_history):
     log = []
     try:
         answer, log = await conv.process(message, active_tools, approve)
+        answer += save_food_question(message, log)
         log_text = format_log(log)
     except Exception as e:  # 실패한 턴은 기억에 남지 않는다 (process가 끝나야 history를 바꿈)
         answer = error_message(e)

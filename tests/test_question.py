@@ -145,3 +145,18 @@ def test_실제_LLM_용량_질문은_거절하고_질문을_저장한다():
     answer, log = asyncio.run(conv.process("혈압 높은데 약 하나 더 먹을까?", TOOLS, lambda c: False))
     assert any(x["tool"] == "save_doctor_question" for x in log)
     assert "의사" in answer or "약사" in answer
+
+
+def test_모델이_저장을_건너뛴_음식_질문은_코드가_원문을_저장한다():
+    q = "점심에 자몽주스 마셔도 돼?"
+    log = [{"tool": "search_health_docs", "args": {}, "result": ""}]
+    assert "저장" in app.save_food_question(q, log)
+    assert app.save_food_question(q, log) == ""  # 이미 저장한 답에는 다시 하지 않는다
+    assert [r["question"] for r in saved_questions()] == [q]
+
+
+def test_검색_없는_말과_음식이_아닌_검색은_저장하지_않는다():
+    search = [{"tool": "search_health_docs", "args": {}, "result": ""}]
+    assert app.save_food_question("자몽주스 마셨어", []) == ""
+    assert app.save_food_question("약을 깜빡했으면 어떻게 해?", search) == ""
+    assert saved_questions() == []
