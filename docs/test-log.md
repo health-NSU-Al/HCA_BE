@@ -61,3 +61,15 @@
 - **기대**: 아침은 `taken`·알림 1번, 저녁은 재알림 → 보호자 알림 → `missed`, 이후 복용은 `late`
 - **실제 호출 도구·인자**: LLM 호출 없음. `graph.reminder_flow.start_reminder` / `resume_reminder`, `db.database.record_dose`. 실제 웹훅 + 임시 DB로 임시 스크립트 1회 실행, 자동 테스트는 `tests/test_reminder_flow.py`(디스코드 가짜)
 - **결과**: 통과 — 구현 전에는 수집 오류, 구현 뒤 `tests/test_reminder_flow.py` 8 passed, 전체 `pytest` 72 passed, 1 deselected(llm). 실제 실행은 08:02 `taken`, 20:00 `missed`, 20:10 `late`, 디스코드 발송 4건(patient reminder 2, retry 1, guardian 1) 모두 성공 응답. 채널 화면 확인과 앱(Gradio) 연결은 아직 안 함
+
+### [2026-12-03] 화면에서 가상 시계·복약 알림 연결 (시나리오 ③ ⑧)
+- **입력**: [다음 시각]으로 08:00까지 → 채팅 "먹었어" → 20:00까지 → 채팅 "저녁 약 먹었어"
+- **기대**: 08:00·19:00 알림, 19:30 재알림, 20:00 보호자 알림 단계, 아침 `taken`, 저녁 `late`
+- **실제 호출 도구·인자**: `check_medication {'slot': 'morning'}`, `check_medication {'slot': 'evening'}` (실제 Gemini). `app.next_time`·`app.respond`를 임시 스크립트로 호출, 임시 DB, 디스코드 웹훅은 비워 둠
+- **결과**: 통과(조건부) — 화면 서버 응답 200, 알림 문장 4개가 채팅창에 순서대로 추가, 아침 08:00 `taken`, 저녁 20:00 `late`. 다만 저녁 답변에서 LLM이 "늦게"를 빼고 "20:00에 드신 걸로 기록했어요"라고 말했다. 자동 테스트는 전체 `pytest` 110 passed, 3 deselected(llm). 브라우저 화면 + 실제 디스코드 확인·캡처는 아직
+
+### [2026-12-03] 브라우저 화면 + 실제 디스코드 확인 (시나리오 ③ ⑤ ⑧)
+- **입력**: [다음 시각]으로 08:00 → "아침 약 먹었어" → 19:00 → 19:30 → "아침약 먹었어" → "저녁약 먹었어" (사용자가 직접 실행·캡처)
+- **기대**: 화면 토스트·채팅 알림과 `#환자용-알림` 메시지가 같이 오고, 중복 기록은 차단
+- **실제 호출 도구·인자**: `check_medication {'slot': 'morning'}`, `check_medication {'slot': 'evening'}` (화면의 도구 호출 로그)
+- **결과**: 통과(일부 장면) — 08:00 알림·기록, 19:00 알림, 19:30 재알림이 화면과 디스코드에 함께 표시. "아침약 먹었어"를 다시 입력하자 "이미 드신 걸로 기록돼 있어요". 19:30에 답해서 저녁은 `taken`(늦게 복용은 20:00 놓침 뒤에만 생기므로 정상). 20:00 `#보호자알림`과 `late` 장면은 아직 캡처하지 않음. 캡처: `docs/presentation/captures/scene3_*.png`, `scene5_duplicate_after_retry.png`, `scene8_*.png`
