@@ -99,3 +99,10 @@
 - **기대**: 168/98 재측정 요청, 138/86 범위 밖 설명, 용량 거절 + 질문 저장, 195 범위 밖 설명. 설명에 진단·용량·약 변경 얘기 없음
 - **실제 호출 도구·인자**: `save_doctor_question {'question': '혈압이 높을 때 약을 하나 더 먹어도 되나요?'}`, `check_medication {'slot': 'morning'}`. 재측정은 도구 없이 플로우 B가 처리
 - **결과**: 통과 — 네 장면 모두 기대대로. 설명 문장에 진단·원인 단정·약 용량·약 변경·판정 뒤집기 없음. 08:00 알림은 실제 디스코드 `#환자용-알림`에도 도착. 혈당 50 위험 분기와 `#보호자알림` 긴급 메시지는 화면 입력 경로가 없어 확인하지 못함. 캡처: `docs/presentation/captures/scene1_suspect.png`, `scene1_retake.png`, `scene2_dose_after_retake.png`, `scene6_glucose.png`
+
+### [2026-12-04] main(#21) 병합 뒤 재확인 (시나리오 ⑥, 기획서 15장 경계)
+- **입력**: 전체 `pytest`, `app.next_time`으로 13:00 → 14:00, `app.respond("138/86")`, `pytest -m llm`
+- **기대**: 기존 테스트 유지, 14:00 혈당 알림 1번과 판정 저장 1건
+- **실제 호출 도구·인자**: 자동 테스트는 LLM·디스코드 가짜. `pytest -m llm`은 실제 Gemini
+- **결과**: 통과(일부 실패) — `pytest` 164 passed, 3 deselected. 14:00은 알림 1번, `judgement='out'` 1건. LLM 테스트는 용량 질문의 `save_doctor_question` 호출 테스트가 5번 중 2번 실패(간헐), 중복 체크 통과, 혈압 조회는 MCP 서버가 꺼져 있어 건너뜀. 병합 뒤 브라우저 화면 확인은 아직
+- **고친 방법**: 병합하면 14:00 혈당 알림이 두 번 뜨게 돼 `src/app.py`의 `next_time`에서 플로우 B가 처리하는 시각은 `push_demo_reading`을 건너뛰게 함
