@@ -1,5 +1,28 @@
-# 이슈 #2(에이전트 골격 + 복약 도구)에서 쓰는 것만. 기능이 늘 때 함께 추가한다.
-langchain-core
-langchain-google-genai
-python-dotenv
-pytest
+# Python 3.14.7(Mac)에서 설치를 확인한 버전. 가상환경: python3 -m venv .venv
+
+# LLM·에이전트
+langchain-core>=1.8.5
+langchain-google-genai>=4.5.4
+python-dotenv>=1.2.4
+
+# RAG (bge-m3 + FAISS)
+langchain-community>=0.4.2
+faiss-cpu>=1.16.0
+sentence-transformers>=6.3.0
+
+# MCP
+mcp>=1.30.0
+langchain-mcp-adapters>=0.3.2
+
+# 워크플로
+langgraph>=1.2.25
+
+# 화면·알림·리포트
+gradio>=6.33.0
+requests>=2.34.2
+matplotlib>=3.11.2
+fpdf2>=2.9.0
+
+# 테스트
+pytest>=9.2.0
+pytest-asyncio>=1.5.0
