@@ -32,6 +32,9 @@
 | `fc-concepts.md` | 3장_개념훑어보기_재구성_30장 | 개념 한 장 요약·퀴즈 |
 | `rag-lecture.md` | 02장_RAG_강의자료_4주차 | RAG 개념·로더·청킹·점수 읽기 |
 | `rag-exercises.md` | 02장_RAG 전반_응용문제 1,2,3 | k 조절·점수 기준선·내 문서로 교체 |
+| `langgraph.md` | 04장_랭그래프_코드설명 + 개념이해_LangGraph | **State·Node·Edge, 체크포인트·`interrupt`, 플로우 A·B 적용점** |
+| `mcp.md` | 작성 가이드_MCP 대피소 안내 앱 + 실습 노트북 | **MCP 서버 4조각·쓰는 쪽 3조각, `get_tools`, 권한은 코드로** |
+| `crewai.md` | 작성 가이드_CrewAI 리뷰 답글 도우미 | 쓰지 않음. "왜 LangGraph인가" 비교용(짧게) |
 | `agent-basics.md` | 01_AI에이전트 | 에이전트 정의·자율성 6단계·보고서 "기술 선택 이유" |
 | `week3-first-code.md` | 생성형AI활용프로그래밍(정답공개포함) | 임베딩·유사도·기준선, UTF-8/한글 깨짐, 오류 읽는 법 |
 

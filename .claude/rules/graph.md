@@ -5,7 +5,7 @@ paths:
 
 # LangGraph 규칙
 
-설계는 `docs/planning/기획서.md` 9장. LangGraph 강의 요약이 `docs/reference/langgraph.md`에 있으면 함께 본다.
+설계는 `docs/planning/기획서.md` 9장. LangGraph 강의 요약은 `docs/reference/langgraph.md`(체크리스트 10가지, 자주 만나는 오류)를 함께 본다.
 
 - **디스코드 전송 노드와 interrupt 노드를 반드시 분리한다.** 재개(resume)할 때 노드가 처음부터 다시 실행되므로, 같은 노드에 두면 알림이 중복 발송된다. (`send_reminder` ≠ `wait_check`)
 - **노드 안에서 반복문으로 interrupt를 돌리지 않는다.** 조건 엣지로 이전 노드에 돌아가고, state에 횟수를 넣어 제한한다.

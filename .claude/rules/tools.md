@@ -20,5 +20,6 @@ paths:
   - 외부 반영·되돌리기 어려운 쓰기(`add_calendar_event`) → `NEED_APPROVAL`에 등록해 승인 버튼
   - 외부 전송(보호자 알림) → **LLM 도구로 노출하지 않는다**(그래프 노드가 보냄)
 - `check_medication`은 `db.database.record_dose(...)`(이미 있으면 False)와 `get_dose(...)`(민영 담당)를 쓴다. **같은 날짜·같은 시간대의 중복 기록을 막는다.** `record_dose`가 False면 아래 문장을 반환한다. 이미 기록돼 있으면 새로 쓰지 않고 "오늘 HH:MM에 이미 드신 걸로 기록돼 있어요. 또 드시면 안 돼요." 같은 문장을 반환한다. DB에도 `UNIQUE(patient_id, dose_date, slot)`가 있어야 한다.
+- MCP 도구를 합칠 때는 `docs/reference/mcp.md`를 본다: `get_tools()`로 받은 도구를 **전부 넘기지 않고 필요한 것만 코드로 고른다**, MCP 도구는 비동기라 `ainvoke`로 실행한다.
 - 새 도구는 `agent/tool_registry.py`에 등록한다. 에이전트에 붙이기 전에 `.invoke({...})`로 정상 / 빈 결과 / 잘못된 값 / 인자 없음 4경우를 직접 돌려 본다.
 - 의료 판단(범위·위험)은 도구가 하지 않고 `rules/health_rules.py`의 `judge()`를 호출한다.

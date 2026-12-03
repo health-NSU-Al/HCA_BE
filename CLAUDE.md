@@ -21,6 +21,8 @@
 | 제출물·배점·감점 | `docs/requirements.md` |
 | `run_agent`·`@tool`·승인·Gradio 코드 구조 | `docs/reference/function-calling.md` |
 | RAG 인덱스·임계값·`query_rag` | `docs/reference/rag.md` (응용: `rag-exercises.md`, 개념: `rag-lecture.md`) |
+| LangGraph 상태·노드·엣지·interrupt·체크포인트 | `docs/reference/langgraph.md` |
+| MCP 서버·클라이언트·`get_tools` | `docs/reference/mcp.md` (CrewAI를 안 쓴 이유: `crewai.md`) |
 | 도구 설계·안전장치·보안 이론, 발표 설명 | `docs/reference/react-fc-theory.md`, `fc-code-reading.md` |
 | 그 밖의 강의 요약(에이전트 기초·임베딩 등) | `docs/reference/` 목록은 `docs/README.md` |
 | 폴더별 규칙 | `.claude/rules/*.md` (해당 폴더 작업 시 자동 적용) |
