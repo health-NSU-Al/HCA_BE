@@ -26,6 +26,10 @@ MEASUREMENTS = {
 }
 # "138/86"처럼 보이는 입력. 날짜("12/10")는 아래 범위 검사에서 걸러진다
 BP_PATTERN = re.compile(r"(\d{2,3})\s*/\s*(\d{2,3})")
+# 측정값을 알리는 문장 전체만 받는다(시나리오 6장 직접 입력). "혈당 50이면 위험해?" 같은 질문은 LLM에 넘긴다
+GLUCOSE_REPORT = re.compile(
+    r"\s*혈당\s*(\d{2,3})\s*(mg/dL)?\s*(이야|이에요|예요|나왔어|나왔어요|쟀어|쟀어요|측정)?\s*[.!]?\s*"
+)
 END_MESSAGE = "오늘 시연 시각이 모두 지났어요."
 
 # shortcut: 재측정 대기는 하나만 기억한다(시연 사용자 1명)
@@ -135,6 +139,22 @@ def answer_retake(text: str) -> str | None:
         return None
     outcome = resume_measurement(_waiting_retake.pop(), systolic, diastolic)
     return outcome["message"] if outcome else None
+
+
+def answer_manual_reading(text: str) -> str | None:
+    """채팅으로 혈당을 직접 알려 주면 판정 플로우에 넘긴다. 판정은 코드가 한다.
+
+    Args:
+        text: 사용자가 채팅창에 입력한 글.
+
+    Returns:
+        플로우의 안내 문장. 혈당 보고 문장이 아니면 None.
+    """
+    found = GLUCOSE_REPORT.fullmatch(text)
+    if not found or not 20 <= int(found[1]) <= 600:
+        return None
+    outcome = start_measurement("glucose", glucose=int(found[1]), source="manual")
+    return outcome["message"]
 
 
 def go_to_next_time() -> list[str]:
