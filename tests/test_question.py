@@ -100,7 +100,7 @@ def test_LLM_오류가_나도_화면이_죽지_않고_기억도_그대로(monkey
         raise RuntimeError("secret-key-123")
 
     monkeypatch.setattr(app.conv, "process", boom)
-    box, chat, log = asyncio.run(app.respond("먹었어", []))
+    box, chat, log, _ = asyncio.run(app.respond("먹었어", []))
     assert box == ""
     assert chat[-1] == {"role": "assistant", "content": app.error_message(RuntimeError())}
     assert "secret-key-123" not in chat[-1]["content"]
@@ -115,7 +115,7 @@ def test_정상_답은_messages_형식으로_쌓이고_로그에_도구가_보�
         return "답", [{"tool": "check_medication", "args": {"slot": "morning"}, "result": "기록"}]
 
     monkeypatch.setattr(app.conv, "process", fake)
-    box, chat, log = asyncio.run(app.respond("먹었어", []))
+    box, chat, log, _ = asyncio.run(app.respond("먹었어", []))
     assert box == ""
     assert chat == [{"role": "user", "content": "먹었어"}, {"role": "assistant", "content": "답"}]
     assert "check_medication" in log

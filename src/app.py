@@ -15,6 +15,7 @@ from agent.tool_registry import TOOLS, load_tools
 from db import database
 from db.seed_fake_data import seed
 from tools.calendar_tools import ics_path, parse_start
+from tools.report_tools import report_path
 
 # shortcut: 대화 기억이 전역 하나라 사용자 1명(시연)만 가정. 여러 명이 쓰면 gr.State로 옮긴다
 conv = Conversation()
@@ -87,8 +88,9 @@ def error_message(e: Exception) -> str:
 
 async def respond(message, chat_history):
     if not message.strip():
-        return "", chat_history, gr.skip()
+        return "", chat_history, gr.skip(), gr.skip()
     pending.clear()  # 새 질문이 오면 이전 승인 요청은 버린다
+    log = []
     try:
         answer, log = await conv.process(message, active_tools, approve)
         log_text = format_log(log)
@@ -99,7 +101,16 @@ async def respond(message, chat_history):
         log_text = "(오류가 나서 이번 도구 기록을 가져오지 못했어요. 도구가 이미 실행됐을 수 있어요)"
     chat_history = chat_history + [{"role": "user", "content": message},
                                    {"role": "assistant", "content": answer}]
-    return "", chat_history, log_text
+    return "", chat_history, log_text, report_file(log)
+
+
+def report_file(log):
+    # 이번 답에서 리포트를 만들었으면 다운로드 칸에 PDF를 띄운다
+    path = report_path()
+    # 성공 문장일 때만 띄운다: 실패했는데 아침에 만든 같은 날짜 PDF가 새 것처럼 보이면 안 된다
+    if any(x["tool"] == "make_report" and "PDF를 만들었어요" in x["result"] for x in log) and path.exists():
+        return gr.update(value=str(path), visible=True)
+    return gr.skip()
 
 
 def reset():
@@ -125,11 +136,11 @@ def build_demo():
                     with gr.Row():
                         ok_btn = gr.Button("등록", variant="primary")
                         no_btn = gr.Button("취소")
-                ics_file = gr.File(label="캘린더 파일 (.ics)", visible=False)
+                ics_file = gr.File(label="파일 (캘린더 .ics / 리포트 PDF)", visible=False)
             with gr.Column(scale=2):
                 log_box = gr.Textbox(label="도구 호출 로그", lines=22, interactive=False)
-        send.click(respond, [box, chat], [box, chat, log_box]).then(show_pending, None, [approve_box, approve_md])
-        box.submit(respond, [box, chat], [box, chat, log_box]).then(show_pending, None, [approve_box, approve_md])
+        send.click(respond, [box, chat], [box, chat, log_box, ics_file]).then(show_pending, None, [approve_box, approve_md])
+        box.submit(respond, [box, chat], [box, chat, log_box, ics_file]).then(show_pending, None, [approve_box, approve_md])
         clear.click(reset, None, [chat, log_box]).then(show_pending, None, [approve_box, approve_md])
         ok_btn.click(confirm, [chat], [chat, approve_box, ics_file])
         no_btn.click(cancel, [chat], [chat, approve_box])

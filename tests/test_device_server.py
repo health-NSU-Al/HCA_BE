@@ -175,5 +175,5 @@ def test_실제_서버로_혈압_조회(monkeypatch):
 
     async def ask():
         return await app.respond("이번 주 혈압 어땠어?", [])
-    _, _, log_text = asyncio.run(ask())
+    _, _, log_text, _ = asyncio.run(ask())
     assert "[get_blood_pressure]" in log_text
