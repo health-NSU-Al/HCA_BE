@@ -12,7 +12,7 @@ from agent.run_agent import NEED_APPROVAL, PENDING, run_agent
 from agent.tool_registry import TOOLS
 from db import database
 from db.seed_fake_data import seed
-from tools import calendar_tools
+from tools import calendar_tools, google_calendar
 from tools.calendar_tools import _utc, add_calendar_event
 
 FUTURE = (datetime.now() + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
@@ -26,6 +26,8 @@ def isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(calendar_tools, "OUTPUT_DIR", tmp_path / "outputs")
     monkeypatch.setattr(app, "conv", Conversation())
     monkeypatch.setattr(app, "active_tools", list(TOOLS))
+    # 로그인해 둔 PC에서도 테스트가 진짜 구글 캘린더에 쓰지 않게 토큰 경로를 비운다
+    monkeypatch.setattr(google_calendar, "TOKEN_FILE", tmp_path / "no_token.json")
     app.pending.clear()
     seed(date.today())
     yield
@@ -204,3 +206,41 @@ def test_respond로_승인_요청이_대기에_쌓인다(monkeypatch):
     assert len(app.pending) == 1 and app.pending[0]["args"] == {"start": START}
     assert "[승인 대기]" in log_text
     assert _files() == [] and _rows() == []
+
+
+# ----- 구글 캘린더 등록 (이슈 #29). 실제 구글은 부르지 않는다 -----
+
+def _fake_google(monkeypatch, create):
+    monkeypatch.setattr(google_calendar, "is_configured", lambda: True)
+    monkeypatch.setattr(google_calendar, "create_event", create)
+
+
+def test_구글에도_고정_제목으로_한_번_등록한다(monkeypatch):
+    sent = []
+    _fake_google(monkeypatch, lambda summary, start: sent.append((summary, start)))
+    result = add_calendar_event.invoke({"start": START})
+    add_calendar_event.invoke({"start": START})  # 같은 시각은 다시 보내지 않는다
+    assert "구글 캘린더에도 등록했어요" in result
+    assert sent == [("병원 진료", FUTURE)]
+
+
+def test_구글_실패해도_ics는_남는다(monkeypatch):
+    def fail(summary, start):
+        raise TimeoutError("secret-token")
+
+    _fake_google(monkeypatch, fail)
+    result = add_calendar_event.invoke({"start": START})
+    assert "실패" in result and "secret-token" not in result
+    assert len(_files()) == 1 and len(_rows()) == 1
+
+
+def test_구글에_보내는_인자는_알림_2개(monkeypatch):
+    sent = {}
+
+    async def fake(args):
+        sent.update(args)
+
+    monkeypatch.setattr(google_calendar, "_create_event", fake)
+    google_calendar.create_event("병원 진료", datetime(2026, 12, 4, 10, 0))
+    assert sent["startTime"] == "2026-12-04T10:00:00" and sent["endTime"] == "2026-12-04T11:00:00"
+    assert [r["minutes"] for r in sent["overrideReminders"]] == [900, 60]

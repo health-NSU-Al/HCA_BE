@@ -2,6 +2,7 @@
 
 되돌리기 어려운 외부 반영이라 NEED_APPROVAL에 들어 있다. 화면의 [등록] 버튼을 눌러야 실행된다.
 .ics는 OAuth 없이 구글·애플 캘린더에서 열린다 (기술스택.md).
+구글 로그인을 해 두면 구글 캘린더 MCP로도 바로 등록한다. 실패해도 .ics는 남는다.
 """
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -10,6 +11,7 @@ from langchain_core.tools import tool
 
 import config
 from db.database import connect
+from tools import google_calendar
 
 TITLE = "병원 진료"  # 일정 제목에 질환명을 넣지 않는다. 모델이 정할 수 없게 코드가 고정
 REMINDERS = "전날 19:00, 1시간 전"
@@ -57,6 +59,19 @@ def make_ics(when: datetime) -> str:
     return "\r\n".join(lines) + "\r\n"  # .ics 표준은 줄 끝이 CRLF
 
 
+def _google_note(when: datetime) -> str:
+    """구글 캘린더에도 등록하고 결과 문장을 돌려준다. 실패가 .ics 등록을 되돌리지 않는다."""
+    if not google_calendar.is_configured():
+        return "구글 캘린더는 연결돼 있지 않아 파일만 만들었어요."
+    try:
+        google_calendar.create_event(TITLE, when)
+    except Exception as e:  # 원문에는 토큰 등이 섞일 수 있어 종류만 출력한다
+        print(f"[구글 캘린더] 등록 실패 ({type(e).__name__})")
+        # shortcut: 재시도 없음(같은 시각은 "이미 등록"으로 끝남). 재시도가 필요하면 구글 등록 여부를 DB에 남긴다
+        return "구글 캘린더 등록은 실패했어요. 캘린더 파일을 직접 가져와 주세요."
+    return "구글 캘린더에도 등록했어요."
+
+
 @tool(parse_docstring=True)
 def add_calendar_event(start: str) -> str:
     """병원 진료 예약을 캘린더 파일(.ics)로 등록한다. 되돌리기 어려운 작업이라 사용자가 화면에서 승인해야 실행된다.
@@ -82,4 +97,5 @@ def add_calendar_event(start: str) -> str:
             "INSERT INTO appointment (patient_id, title, start_at, reminders, ics_path, approved) "
             "VALUES (?, ?, ?, ?, ?, 1)",
             (config.PATIENT_ID, TITLE, start_at, REMINDERS, str(path)))
-    return f"{when:%m월 %d일 %H:%M} '{TITLE}' 일정을 캘린더 파일로 만들었어요 (알림: {REMINDERS})."
+    # DB 저장이 끝난 뒤(with 밖) 외부에 보낸다
+    return f"{when:%m월 %d일 %H:%M} '{TITLE}' 일정을 캘린더 파일로 만들었어요 (알림: {REMINDERS}). {_google_note(when)}"

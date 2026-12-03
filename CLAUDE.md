@@ -36,14 +36,12 @@
 ## 폴더 구분
 - `docs/` = 기획·참고 문서. **RAG에 넣지 않는다.**
 - 강의 자료는 **요약 md(`docs/reference/`, 커밋됨)가 기준**이다. PDF 원본(`docs/lectures/`)은 선택적인 로컬 보관용이라 커밋하지 않고, 요약으로 부족할 때만 연다.
-- `src/rag/docs/` = RAG 검색 대상 공공 문서(의약품 허가정보, 질병관리청 자료).
+- `src/rag/docs/` = RAG 검색 대상 공공 문서(의약품 허가정보, 학회 진료지침).
 
-## 실행·테스트 명령 (코드가 아직 없다 — 모두 예정)
+## 실행 명령
 ```
-pip install -r requirements.txt    # (예정)
-python src/rag/build_index.py      # (예정) FAISS 인덱스 생성 → src/rag/index/
-python src/app.py                  # (예정) Gradio 실행
-pytest                             # (예정) LLM 호출 테스트는 @pytest.mark.llm, 기본은 API 없이 실행
+python src/rag/build_index.py   # FAISS 인덱스 생성 → src/rag/index/
+python src/app.py               # (예정) Gradio 실행
 ```
 Mac은 `python3`, Windows는 `python`을 쓴다.
 
@@ -70,7 +68,6 @@ Mac은 `python3`, Windows는 `python`을 쓴다.
 - 전체 흐름은 `/feature-flow <기능 이름>`. 단계마다 사용자 확인을 받고 자동으로 넘어가지 않는다.
 - `developer`·`tester`는 사용자가 "작성해줘"/"진행해줘"라고 할 때만 파일을 수정한다. `qa`는 코드를 고치지 않는다.
 - 각 에이전트는 `한 일 / 바꾼 파일 / 남은 문제 / 다음 에이전트에 넘길 것` 형식으로 보고한다.
-- 보조 스킬: `/scenario-test`(테스트 기록 → `docs/test-log.md`), `/ai-log`(AI 활용 기록 → `docs/ai-usage-log.md`), `/ppt-update`(발표자료 갱신 → `docs/presentation/발표자료.md`), `/demo-check`(발표 전 점검).
 
 ## 미결 사항
 `docs/planning/결정사항.md`「미결 사항」을 확인한다. 특히 **로컬 LLM 요건**(안내서는 Ollama 로컬 모델 요구, 우리는 Gemini API)은 교수님 확인이 필요하다.

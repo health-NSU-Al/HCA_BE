@@ -8,11 +8,15 @@ python-dotenv>=1.2.4
 # RAG (bge-m3 + FAISS)
 langchain-community>=0.4.2
 faiss-cpu>=1.16.0
+pypdf>=7.2.0
 sentence-transformers>=6.3.0
 
 # MCP
 mcp>=1.30.0
 langchain-mcp-adapters>=0.3.2
+
+# 구글 캘린더 로그인 (OAuth)
+google-auth-oauthlib>=1.2.0
 
 # 워크플로
 langgraph>=1.2.25
