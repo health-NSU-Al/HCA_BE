@@ -140,7 +140,7 @@ def test_레지스트리는_push_reading을_LLM에_주지_않는다(monkeypatch)
     got = [t.name for t in tools]
     assert "push_reading" not in got
     assert all(t in tools for t in registry.TOOLS)
-    assert len(tools) == len(registry.TOOLS) + 3 == 6
+    assert len(tools) == len(registry.TOOLS) + 3  # 로컬 도구 + MCP 조회 3개
 
 
 def test_서버가_꺼져도_로컬_도구로_계속한다(monkeypatch):
