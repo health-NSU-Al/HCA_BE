@@ -17,3 +17,29 @@ class ReminderState(TypedDict):
     slot: str
     no_reply_count: int
     answer: str
+
+
+class MeasureState(TypedDict):
+    """플로우 B(측정 판정) 한 번의 상태.
+
+    Attributes:
+        kind: 측정 종류. "bp" 또는 "glucose".
+        systolic: 수축기 혈압. 혈당이면 None.
+        diastolic: 이완기 혈압. 혈당이면 None.
+        glucose: 혈당 mg/dL. 혈압이면 None.
+        source: 입력 경로. "device" 또는 "manual".
+        retake_count: 지금까지 재측정한 횟수.
+        first_id: 첫 측정 기록의 id. 아직 저장 전이면 None.
+        judgement: 코드 규칙의 판정. "normal" / "out" / "suspect" / "danger".
+        message: 화면에 보여 줄 마지막 안내 문장.
+    """
+
+    kind: str
+    systolic: int | None
+    diastolic: int | None
+    glucose: int | None
+    source: str
+    retake_count: int
+    first_id: int | None
+    judgement: str
+    message: str

@@ -17,7 +17,8 @@ from db import database
 from db.seed_fake_data import seed
 from rag.search import INDEX_DIR, load_index
 from mcp_server.device_server import push_demo_reading
-from sim.demo_schedule import go_to_next_time, start_day, sync_after_chat, time_label
+from sim.demo_schedule import (MEASUREMENTS, answer_retake, go_to_next_time, start_day,
+                               sync_after_chat, time_label)
 from sim.virtual_clock import clock
 from tools.calendar_tools import ics_path, parse_start
 from tools.question_tools import save_doctor_question
@@ -113,6 +114,12 @@ async def respond(message, chat_history):
     if not message.strip():
         return "", chat_history, gr.skip(), gr.skip()
     pending.clear()  # 새 질문이 오면 이전 승인 요청은 버린다
+    retake = answer_retake(message)  # 재측정 값은 LLM 도구를 거치지 않고 판정 플로우가 받는다
+    if retake:
+        conv.history += [HumanMessage(message), AIMessage(retake)]
+        chat_history = chat_history + [{"role": "user", "content": message},
+                                       {"role": "assistant", "content": retake}]
+        return "", chat_history, "(재측정 값은 측정 판정 플로우가 처리했어요)", gr.skip()
     log = []
     try:
         answer, log = await conv.process(message, active_tools, approve)
@@ -141,7 +148,8 @@ def report_file(log):
 def next_time(chat_history):
     """가상 시계를 다음 시연 시각으로 넘기고, 알림을 토스트와 채팅창에 보여 준다."""
     notices = go_to_next_time()
-    if reading := push_demo_reading(clock.now()):  # 장면 ⑥ ⑦의 기기 값
+    # 장면 ⑦의 기기 값. 플로우 B가 판정·저장하는 시각(⑥ 14:00)은 건너뛰어 알림이 두 번 뜨지 않게 한다
+    if time_label() not in MEASUREMENTS and (reading := push_demo_reading(clock.now())):
         notices.append(reading)
     for notice in notices:
         gr.Info(notice, duration=10)

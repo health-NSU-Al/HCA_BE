@@ -3,6 +3,7 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 
 import config
@@ -95,3 +96,61 @@ def get_dose(dose_date: str, slot: str) -> dict | None:
     with connect() as conn:
         row = conn.execute(query, (config.PATIENT_ID, dose_date, slot)).fetchone()
     return dict(row) if row else None
+
+
+def save_measurement(
+    kind: str,
+    judgement: str,
+    source: str,
+    systolic: int | None = None,
+    diastolic: int | None = None,
+    glucose: int | None = None,
+    retake_of: int | None = None,
+) -> int:
+    """판정이 끝난 측정값을 저장한다.
+
+    Args:
+        kind: 측정 종류. "bp" 또는 "glucose".
+        judgement: "normal" / "out" / "suspect" / "danger".
+        source: 입력 경로. "device" 또는 "manual".
+        systolic: 수축기 혈압.
+        diastolic: 이완기 혈압.
+        glucose: 혈당 mg/dL.
+        retake_of: 재측정이면 원래 측정의 id.
+
+    Returns:
+        새 기록의 id.
+    """
+    query = """
+        INSERT INTO measurement (patient_id, kind, systolic, diastolic, glucose,
+                                 measured_at, source, judgement, retake_of)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    measured_at = clock.now().strftime("%Y-%m-%d %H:%M:%S")
+    values = (config.PATIENT_ID, kind, systolic, diastolic, glucose,
+              measured_at, source, judgement, retake_of)
+    with connect() as conn:
+        return conn.execute(query, values).lastrowid
+
+
+def get_recent_bp_avg(days: int = 14) -> float | None:
+    """최근 수축기 혈압 평균. 오류 의심 값과 다시 잰 원래 값은 뺀다.
+
+    Args:
+        days: 지금부터 거슬러 볼 날 수.
+
+    Returns:
+        평균. 기록이 없으면 None.
+    """
+    query = """
+        SELECT AVG(systolic) AS average FROM measurement
+        WHERE patient_id = ? AND kind = 'bp' AND measured_at >= ? AND measured_at < ?
+          AND COALESCE(judgement, '') != 'suspect'
+          AND id NOT IN (SELECT retake_of FROM measurement WHERE retake_of IS NOT NULL)
+    """
+    now = clock.now()
+    # 왜 날짜로 자르나: 시각으로 자르면 몇 분 차이로 14일 전 기록이 평균에서 빠진다
+    since = str((now - timedelta(days=days)).date())
+    values = (config.PATIENT_ID, since, now.strftime("%Y-%m-%d %H:%M:%S"))
+    with connect() as conn:
+        return conn.execute(query, values).fetchone()["average"]
