@@ -1,6 +1,6 @@
 ---
 name: feature-flow
-description: 기능 하나를 developer → tester → qa 순서로 진행하는 작업 흐름. 단계마다 사용자 확인을 받는다. "/feature-flow <기능 이름>"으로 실행.
+description: 기능 하나를 이슈 → 브랜치 → developer → tester → qa → PR 순서로 진행하는 작업 흐름. 단계마다 사용자 확인을 받는다. "/feature-flow <기능 이름>"으로 실행.
 argument-hint: "<기능 이름>"
 disable-model-invocation: true
 ---
@@ -10,6 +10,14 @@ disable-model-invocation: true
 서브에이전트끼리는 서로 부를 수 없으므로 **메인 세션(이 스킬)이 순서대로 부른다.**
 **각 단계 사이에 사용자 확인을 받는다. 자동으로 다음 단계로 넘어가지 않는다.**
 기능 이름이 비어 있으면 먼저 사용자에게 묻는다.
+
+## 0. 이슈 · 브랜치 — 코드 작성 전에 반드시
+- `.github/ISSUE_TEMPLATE/feature.md` 형식으로 이슈 초안을 쓴다. 범위는 `docs/planning/결정사항/`의 `역할분담.md`·`파일구조.md`·`일정.md`와 관련 시나리오 장면에서 잡는다.
+- 초안(제목·본문)을 사용자에게 보여 주고 확인을 받은 뒤에만 만든다:
+  본문을 스크래치패드 파일에 쓰고 `gh issue create --title "[기능] ..." --body-file <파일> --assignee @me`
+- 같은 기능의 열린 이슈가 이미 있으면(`gh issue list --search "<기능 이름>"`) 새로 만들지 않고 그 이슈를 쓴다.
+- `main`을 최신으로 받고(`git switch main` → `git pull`) 브랜치를 만든다: `타입/설명-작성자` (작성자는 CLAUDE.local.md 표기). 작업 중인 변경이 있으면 브랜치를 바꾸기 전에 사용자에게 묻는다.
+- 이후 단계는 이슈의 **작업 범위**만 한다. 범위 밖 일이 생기면 새 이슈로 빼자고 제안한다.
 
 ## 1. 구현 설명 — `developer` 에이전트
 - `developer`를 불러 "$ARGUMENTS" 구현 방법을 **단계별 설명 + 붙여넣을 코드 조각(파일 경로 포함) + 왜 이렇게 짰는지**로 받는다. 이 단계에서는 파일을 수정하지 않는다.
@@ -31,8 +39,13 @@ disable-model-invocation: true
 
 ## 4. 기록
 - **"발표자료(`docs/presentation/발표자료.md`)의 해당 슬라이드를 갱신할까요?"** 라고 묻는다. 원하면 `ppt-update` 스킬을 실행한다.
-- 마지막에 **"이번 작업을 AI 활용 장면으로 기록할까요?"** 라고 묻는다. 특히 실패 후 수정한 장면이 있었다면 권한다. 원하면 `ai-log` 스킬을 실행한다.
+- **"이번 작업을 AI 활용 장면으로 기록할까요?"** 라고 묻는다. 특히 실패 후 수정한 장면이 있었다면 권한다. 원하면 `ai-log` 스킬을 실행한다.
+
+## 5. PR (사용자가 요청할 때만)
+- 이슈의 작업 범위·완료 조건 체크리스트를 다시 보고 빠진 것이 있으면 알린다.
+- 커밋(팀 커밋 규칙) → `git push -u origin <브랜치>` → `.github/pull_request_template.md` 형식으로 `gh pr create --base main`. 본문 첫 줄에 `Closes #<이슈 번호>`를 넣어 병합 시 이슈가 닫히게 한다.
+- **병합은 하지 않는다.** 상대 팀원 리뷰 후 사용자가 GitHub에서 병합한다.
 
 ## 규칙
 - 각 에이전트에게 CLAUDE.md, 관련 `.claude/rules/`, `docs/planning/결정사항.md`와 `docs/planning/결정사항/`(역할분담·파일구조·ERD)를 먼저 읽도록 요청한다.
-- 커밋은 하지 않는다(사용자가 요청할 때만).
+- 커밋·푸시·PR은 사용자가 요청할 때만 한다.
