@@ -6,6 +6,11 @@ outputs/
 rag/index/
 *.db
 __pycache__/
+.pytest_cache/
+
+# 가상환경·편집기 설정
+.venv/
+.idea/
 
 # 강의 자료 (저작권·용량 문제로 커밋하지 않음)
 docs/lectures/
