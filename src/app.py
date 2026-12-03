@@ -14,7 +14,9 @@ from agent.run_agent import as_text
 from agent.tool_registry import TOOLS, load_tools
 from db import database
 from db.seed_fake_data import seed
+from mcp_server.device_server import push_demo_reading
 from sim.demo_schedule import go_to_next_time, start_day, sync_after_chat, time_label
+from sim.virtual_clock import clock
 from tools.calendar_tools import ics_path, parse_start
 from tools.report_tools import report_path
 
@@ -117,7 +119,10 @@ def report_file(log):
 
 def next_time(chat_history):
     """가상 시계를 다음 시연 시각으로 넘기고, 알림을 토스트와 채팅창에 보여 준다."""
-    for notice in go_to_next_time():
+    notices = go_to_next_time()
+    if reading := push_demo_reading(clock.now()):  # 장면 ⑥ ⑦의 기기 값
+        notices.append(reading)
+    for notice in notices:
         gr.Info(notice, duration=10)
         chat_history = chat_history + [{"role": "assistant",
                                         "content": f"🔔 [{time_label()}] {notice}"}]
