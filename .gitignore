@@ -10,6 +10,9 @@ __pycache__/
 # 강의 자료 (저작권·용량 문제로 커밋하지 않음)
 docs/lectures/
 
+# 발표 양식 예시 원본 (내용은 docs/presentation/발표자료.md에 정리)
+docs/ppt/
+
 # 개인 설정
 CLAUDE.local.md
 .claude/settings.local.json

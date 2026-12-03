@@ -23,6 +23,7 @@
 | RAG 인덱스·임계값·`query_rag` | `docs/reference/rag.md` (응용: `rag-exercises.md`, 개념: `rag-lecture.md`) |
 | LangGraph 상태·노드·엣지·interrupt·체크포인트 | `docs/reference/langgraph.md` |
 | MCP 서버·클라이언트·`get_tools` | `docs/reference/mcp.md` (CrewAI를 안 쓴 이유: `crewai.md`) |
+| 발표자료(PPT) 슬라이드별 내용 | `docs/presentation/발표자료.md` (갱신: `/ppt-update`) |
 | 도구 설계·안전장치·보안 이론, 발표 설명 | `docs/reference/react-fc-theory.md`, `fc-code-reading.md` |
 | 그 밖의 강의 요약(에이전트 기초·임베딩 등) | `docs/reference/` 목록은 `docs/README.md` |
 | 폴더별 규칙 | `.claude/rules/*.md` (해당 폴더 작업 시 자동 적용) |
@@ -59,6 +60,7 @@ Mac은 `python3`, Windows는 `python`을 쓴다.
 - 커밋은 **논리적 변경 단위**로 나누고, 각 커밋은 단독으로 빌드·테스트가 돼야 한다.
 - 다른 팀원이 담당하는 파일을 고치면 그 팀원에게 공유하라고 알려 준다. 담당은 `docs/planning/결정사항/역할분담.md`·`파일구조.md`의 (민영)/(현진) 표시와 각자의 `CLAUDE.local.md`로 확인한다.
 - **DB 컬럼을 바꿀 때는 반드시 서로 알린다.** 미리 합의한 함수 모양(`send_discord(channel, kind) -> bool`, `record_dose(...) -> bool`, `get_dose(...)`)은 바꾸지 않는다. 상대 파일이 아직 없으면 print만 하는 가짜 함수로 두고 먼저 진행한다.
+- **기능을 하나 완성하면 `docs/presentation/발표자료.md`의 해당 슬라이드를 갱신한다**(`/ppt-update`). 실행해 보지 않은 결과는 지어내지 않고 "캡처 필요"로 둔다.
 - **커밋은 사용자가 요청할 때만 한다.** 훅이 `.env`·`docs/lectures/` 수정과 비밀값(API 키·웹훅 URL) 커밋을 막는다(`.claude/hooks/README.md`).
 - 모든 문서와 주석은 한국어. 발표 때 설명할 수 있도록 코드는 단순하게 쓰고 "왜 이렇게 짰는지"를 말할 수 있게 한다.
 
@@ -67,7 +69,7 @@ Mac은 `python3`, Windows는 `python`을 쓴다.
 - 전체 흐름은 `/feature-flow <기능 이름>`. 단계마다 사용자 확인을 받고 자동으로 넘어가지 않는다.
 - `developer`·`tester`는 사용자가 "작성해줘"/"진행해줘"라고 할 때만 파일을 수정한다. `qa`는 코드를 고치지 않는다.
 - 각 에이전트는 `한 일 / 바꾼 파일 / 남은 문제 / 다음 에이전트에 넘길 것` 형식으로 보고한다.
-- 보조 스킬: `/scenario-test`(테스트 기록 → `docs/test-log.md`), `/ai-log`(AI 활용 기록 → `docs/ai-usage-log.md`), `/demo-check`(발표 전 점검).
+- 보조 스킬: `/scenario-test`(테스트 기록 → `docs/test-log.md`), `/ai-log`(AI 활용 기록 → `docs/ai-usage-log.md`), `/ppt-update`(발표자료 갱신 → `docs/presentation/발표자료.md`), `/demo-check`(발표 전 점검).
 
 ## 미결 사항
 `docs/planning/결정사항.md`「미결 사항」을 확인한다. 특히 **로컬 LLM 요건**(안내서는 Ollama 로컬 모델 요구, 우리는 Gemini API)은 교수님 확인이 필요하다.
