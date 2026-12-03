@@ -15,6 +15,9 @@ sentence-transformers>=6.3.0
 mcp>=1.30.0
 langchain-mcp-adapters>=0.3.2
 
+# 구글 캘린더 로그인 (OAuth)
+google-auth-oauthlib>=1.2.0
+
 # 워크플로
 langgraph>=1.2.25
 
