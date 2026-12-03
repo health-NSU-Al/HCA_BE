@@ -1,6 +1,7 @@
 """질문 저장 도구 + Gradio 기본 화면 테스트 (이슈 #11, 시나리오 ②). 기본 실행은 LLM·네트워크를 부르지 않는다."""
 import asyncio
 import os
+from datetime import date
 
 import gradio as gr
 import pytest
@@ -10,7 +11,16 @@ import tools.question_tools as qt
 from agent.memory import Conversation
 from agent.prompts import build_system_prompt
 from agent.tool_registry import TOOLS
+from db import database
+from db.seed_fake_data import seed
 from tools.question_tools import save_doctor_question
+
+
+@pytest.fixture(autouse=True)
+def temp_db(tmp_path, monkeypatch):
+    # 왜: llm 테스트에서 모델이 복약 도구를 부를 수 있어 실제 health.db 대신 임시 DB를 쓴다
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "test.db")
+    seed(date.today())
 
 
 @pytest.fixture(autouse=True)
