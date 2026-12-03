@@ -197,6 +197,19 @@ def test_화면에서_재측정_값을_보내면_화면_출력_4칸을_돌려준
 
 
 
+def test_초기화하면_기록과_대기_알림이_지워지고_처음부터_다시_시작한다(demo: list) -> None:
+    go_to("08:00")
+    check_medication.invoke({"slot": "morning"})
+    go_to("19:00")  # 저녁 알림이 응답을 기다리는 상태
+
+    app.reset()
+
+    assert demo_schedule.time_label() == "07:00"
+    assert database.get_dose(DAY, "morning") is None
+    assert not flow.is_waiting(DAY, "evening")
+    assert any("아침 약" in notice for notice in go_to("08:00"))
+
+
 def today_glucose_rows() -> list[dict]:
     """오늘 저장된 혈당 기록을 돌려준다.
 
