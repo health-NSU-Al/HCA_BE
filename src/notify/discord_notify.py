@@ -1,13 +1,13 @@
 """디스코드 웹훅 알림. 그래프(민영)가 send_discord만 부른다. LLM 도구로는 노출하지 않는다."""
 import os
 import sqlite3
-from datetime import datetime
 
 import requests
 
 import config  # .env를 먼저 읽어 웹훅 URL을 환경변수로 올린다
 from db.database import connect
 from notify.messages import MESSAGES
+from sim.virtual_clock import clock
 
 # 채널 → .env 변수 이름. URL 자체는 코드에 두지 않는다
 WEBHOOK_ENV = {"patient": "DISCORD_WEBHOOK_PATIENT", "guardian": "DISCORD_WEBHOOK_GUARDIAN"}
@@ -20,7 +20,7 @@ def add_notification_log(channel, kind, success, error):
         with connect() as conn:
             conn.execute("INSERT INTO notification_log (patient_id, channel, kind, sent_at, success, error) "
                          "VALUES (?, ?, ?, ?, ?, ?)",
-                         (config.PATIENT_ID, channel, kind, f"{datetime.now():%Y-%m-%d %H:%M:%S}", success, error))
+                         (config.PATIENT_ID, channel, kind, f"{clock.now():%Y-%m-%d %H:%M:%S}", success, error))
     except sqlite3.Error as e:
         print(f"[알림] 발송 기록 저장 실패 ({type(e).__name__})")
 
