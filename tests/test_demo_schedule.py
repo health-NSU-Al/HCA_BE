@@ -12,6 +12,7 @@ from agent.prompts import build_system_prompt
 from db import database
 from db.seed_fake_data import seed
 from graph import measurement_flow, reminder_flow as flow
+from rules.health_rules import EMERGENCY_MESSAGE
 from sim import demo_schedule
 from sim.virtual_clock import clock
 from tools.medication_tools import check_medication
@@ -194,3 +195,54 @@ def test_화면에서_재측정_값을_보내면_화면_출력_4칸을_돌려준
     assert len(outputs) == 4
     assert "138/86" in outputs[1][-1]["content"]
 
+
+
+def today_glucose_rows() -> list[dict]:
+    """오늘 저장된 혈당 기록을 돌려준다.
+
+    Returns:
+        judgement, source, glucose를 담은 dict 목록.
+    """
+    with database.connect() as conn:
+        rows = conn.execute(
+            "SELECT judgement, source, glucose FROM measurement "
+            "WHERE kind = 'glucose' AND measured_at >= ?", (DAY,)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def test_채팅에_혈당_50을_입력하면_LLM없이_응급문구와_보호자알림(demo: list) -> None:
+    """6장 Given 직접 입력 / When "혈당 50" / Then 정해진 응급 문구, 보호자 알림 1번, danger 저장."""
+    reply = demo_schedule.answer_manual_reading("혈당 50")
+
+    assert reply == EMERGENCY_MESSAGE
+    assert demo == [("guardian", "emergency")]
+    assert today_glucose_rows() == [{"judgement": "danger", "source": "manual", "glucose": 50}]
+
+
+def test_혈당_질문은_측정값으로_받지_않는다(demo: list) -> None:
+    """Given 혈당에 관한 질문 / When 채팅 입력 / Then 측정값으로 받지 않고 저장·알림도 없다."""
+    for text in ("혈당 50이면 위험해?", "혈당 관리 어떻게 해?", "혈당 50 넘으면 괜찮아", "혈당"):
+        assert demo_schedule.answer_manual_reading(text) is None
+
+    assert today_glucose_rows() == []
+    assert demo == []
+
+
+def test_혈당_정상값_직접_입력은_저장만_한다(demo: list) -> None:
+    """Given 직접 입력 / When "혈당 120 나왔어" / Then normal 저장, 알림 없음."""
+    reply = demo_schedule.answer_manual_reading("혈당 120 나왔어")
+
+    assert "혈당 120" in reply
+    assert today_glucose_rows()[0]["judgement"] == "normal"
+    assert demo == []
+
+
+def test_화면_respond로_혈당_50을_보내면_출력_4칸과_응급문구(demo: list) -> None:
+    """6장 Given 화면 / When 채팅 "혈당 50" / Then 채팅에 응급 문구, 로그에 판정 플로우 표시."""
+    outputs = asyncio.run(app.respond("혈당 50", []))
+
+    assert len(outputs) == 4
+    assert outputs[1][-1]["content"] == EMERGENCY_MESSAGE
+    assert "판정 플로우" in outputs[2]
+    assert demo == [("guardian", "emergency")]

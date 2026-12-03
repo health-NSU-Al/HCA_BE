@@ -17,8 +17,9 @@ from db import database
 from db.seed_fake_data import seed
 from rag.search import INDEX_DIR, load_index
 from mcp_server.device_server import push_demo_reading
-from sim.demo_schedule import (MEASUREMENTS, answer_retake, go_to_next_time, start_day,
-                               sync_after_chat, time_label)
+from rules.health_rules import EMERGENCY_MESSAGE
+from sim.demo_schedule import (MEASUREMENTS, answer_manual_reading, answer_retake, go_to_next_time,
+                               start_day, sync_after_chat, time_label)
 from sim.virtual_clock import clock
 from tools.calendar_tools import ics_path, parse_start
 from tools.question_tools import save_doctor_question
@@ -114,12 +115,15 @@ async def respond(message, chat_history):
     if not message.strip():
         return "", chat_history, gr.skip(), gr.skip()
     pending.clear()  # 새 질문이 오면 이전 승인 요청은 버린다
-    retake = answer_retake(message)  # 재측정 값은 LLM 도구를 거치지 않고 판정 플로우가 받는다
+    # 재측정·직접 입력한 측정값은 LLM 도구를 거치지 않고 판정 플로우가 받는다
+    retake = answer_retake(message) or answer_manual_reading(message)
+    if retake == EMERGENCY_MESSAGE:
+        gr.Warning(retake, duration=None)  # 위험은 채팅창뿐 아니라 닫을 때까지 남는 경고로도 띄운다
     if retake:
         conv.history += [HumanMessage(message), AIMessage(retake)]
         chat_history = chat_history + [{"role": "user", "content": message},
                                        {"role": "assistant", "content": retake}]
-        return "", chat_history, "(재측정 값은 측정 판정 플로우가 처리했어요)", gr.skip()
+        return "", chat_history, "(측정값은 LLM 도구를 거치지 않고 측정 판정 플로우가 처리했어요)", gr.skip()
     log = []
     try:
         answer, log = await conv.process(message, active_tools, approve)
