@@ -189,6 +189,19 @@ def _waiting_info(result: dict) -> dict | None:
     return interrupts[0].value if interrupts else None
 
 
+def is_waiting(dose_date: str, slot: str) -> bool:
+    """이 복약 알림이 응답을 기다리는 중인지 본다.
+
+    Args:
+        dose_date: 복약 날짜 "YYYY-MM-DD".
+        slot: 복용 시간대. "morning" 또는 "evening".
+
+    Returns:
+        interrupt에서 멈춰 있으면 True.
+    """
+    return bool(reminder_graph.get_state(_config(dose_date, slot)).next)
+
+
 def start_reminder(dose_date: str, slot: str) -> dict | None:
     """복약 시각이 되면 부른다. 알림을 보내고 응답 대기 상태로 멈춘다.
 
@@ -216,7 +229,7 @@ def resume_reminder(dose_date: str, slot: str, reply: str) -> dict | None:
     Returns:
         다시 대기하면 대기 정보. 플로우가 끝났거나 대기 중이 아니면 None.
     """
-    config = _config(dose_date, slot)
-    if not reminder_graph.get_state(config).next:
+    if not is_waiting(dose_date, slot):
         return None
-    return _waiting_info(reminder_graph.invoke(Command(resume=reply), config))
+    result = reminder_graph.invoke(Command(resume=reply), _config(dose_date, slot))
+    return _waiting_info(result)
