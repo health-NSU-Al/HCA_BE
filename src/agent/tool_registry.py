@@ -3,13 +3,13 @@ import os
 
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
+from rag.search import search_health_docs
 from tools.medication_tools import check_medication, get_today_medications
 from tools.calendar_tools import add_calendar_event
 from tools.report_tools import make_report
 from tools.question_tools import save_doctor_question
 
-TOOLS = [get_today_medications, check_medication, save_doctor_question, add_calendar_event, make_report]  # 로컬 도구
-# TODO(민영 RAG): rag/search.py의 search_health_docs 추가
+TOOLS = [get_today_medications, check_medication, save_doctor_question, add_calendar_event, make_report, search_health_docs]  # 로컬 도구
 
 MCP_URL = os.getenv("MCP_DEVICE_URL", "http://127.0.0.1:8000/mcp")
 # 서버가 주는 도구를 전부 넘기지 않고 조회 도구만 고른다. push_reading(쓰기)은 LLM이 부를 수 없다
