@@ -2,17 +2,19 @@
 
 화면(껍데기)과 에이전트(두뇌)를 나눠 두어 에이전트만 갈아 끼울 수 있다 (수업 3장 16-1단계).
 """
+import asyncio
 from datetime import date
 
 import gradio as gr
 
 from agent.memory import Conversation
-from agent.tool_registry import TOOLS
+from agent.tool_registry import TOOLS, load_tools
 from db import database
 from db.seed_fake_data import seed
 
 # shortcut: 대화 기억이 전역 하나라 사용자 1명(시연)만 가정. 여러 명이 쓰면 gr.State로 옮긴다
 conv = Conversation()
+active_tools = list(TOOLS)  # 실행할 때 load_tools()가 MCP 측정기 도구까지 채운다
 
 
 def approve(call) -> bool:
@@ -38,7 +40,7 @@ async def respond(message, chat_history):
     if not message.strip():
         return "", chat_history, gr.skip()
     try:
-        answer, log = await conv.process(message, TOOLS, approve)
+        answer, log = await conv.process(message, active_tools, approve)
         log_text = format_log(log)
     except Exception as e:  # 실패한 턴은 기억에 남지 않는다 (process가 끝나야 history를 바꿈)
         answer = error_message(e)
@@ -83,4 +85,6 @@ def ensure_db():
 
 if __name__ == "__main__":
     ensure_db()
+    active_tools = asyncio.run(load_tools())
+    print("[도구]", [t.name for t in active_tools])
     build_demo().launch()  # 기본값은 내 컴퓨터에서만 열림 (share=True로 공개 주소를 만들지 않는다)
