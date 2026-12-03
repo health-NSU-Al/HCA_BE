@@ -15,3 +15,9 @@
 ---
 
 <!-- 아래에 기록 추가 -->
+
+### [2026-12-03] DB 중복 복용 차단·놓침 처리 (시나리오 ⑤ ⑧)
+- **입력**: 같은 날·같은 시간대에 `record_dose` 두 번 / `missed` 기록 뒤 `taken` 기록
+- **기대**: 두 번째 복용 기록은 `False`이고 기존 기록 유지 / 놓침 뒤 복용은 `True`이고 `late`
+- **실제 호출 도구·인자**: LLM 도구 호출 없음. `db.database.record_dose("2026-12-10", slot, status)`를 `tests/test_database.py`에서 직접 호출 (임시 DB)
+- **결과**: 통과 — `tests/test_database.py` 9 passed, 전체 `pytest -q` 21 passed, 1 deselected(llm). 디스코드 PR #8 병합 뒤 `main`에서 다시 실행: 30 passed, 1 deselected. 앱의 복약 도구까지 연결한 확인은 아직 안 함
