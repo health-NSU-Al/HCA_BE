@@ -1,10 +1,12 @@
 """디스코드 웹훅 알림. 그래프(민영)가 send_discord만 부른다. LLM 도구로는 노출하지 않는다."""
 import os
+import sqlite3
 from datetime import datetime
 
 import requests
 
-import config  # noqa: F401  .env를 먼저 읽어 웹훅 URL을 환경변수로 올린다
+import config  # .env를 먼저 읽어 웹훅 URL을 환경변수로 올린다
+from db.database import connect
 from notify.messages import MESSAGES
 
 # 채널 → .env 변수 이름. URL 자체는 코드에 두지 않는다
@@ -12,15 +14,15 @@ WEBHOOK_ENV = {"patient": "DISCORD_WEBHOOK_PATIENT", "guardian": "DISCORD_WEBHOO
 TIMEOUT_SEC = 3  # 시연 중 디스코드가 느려도 화면이 오래 멈추지 않게 짧게
 
 
-# ===== [DB 개발 후 삭제] 민영 db/database.py가 생기면 이 블록을 지우고 아래 한 줄로 바꾼다 =====
-# from db.database import add_notification_log
-_FAKE_LOGS = []
-
-
 def add_notification_log(channel, kind, success, error):
-    _FAKE_LOGS.append({"channel": channel, "kind": kind, "success": success, "error": error,
-                       "sent_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
-# ===== [DB 개발 후 삭제] 끝 =====
+    # 기록 실패(DB 없음, CHECK 제약 위반)가 알림 흐름을 죽이면 안 되므로 출력만 하고 넘어간다
+    try:
+        with connect() as conn:
+            conn.execute("INSERT INTO notification_log (patient_id, channel, kind, sent_at, success, error) "
+                         "VALUES (?, ?, ?, ?, ?, ?)",
+                         (config.PATIENT_ID, channel, kind, f"{datetime.now():%Y-%m-%d %H:%M:%S}", success, error))
+    except sqlite3.Error as e:
+        print(f"[알림] 발송 기록 저장 실패 ({type(e).__name__})")
 
 
 def send_discord(channel: str, kind: str) -> bool:

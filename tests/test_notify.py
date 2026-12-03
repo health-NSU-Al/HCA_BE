@@ -1,12 +1,15 @@
 """디스코드 알림 send_discord 테스트 (이슈 #6). 실제 디스코드로는 아무것도 보내지 않는다."""
 import inspect
 import re
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
 import requests
 
 import notify.discord_notify as dn
+from db import database
+from db.seed_fake_data import seed
 from notify.discord_notify import send_discord
 from notify.messages import MESSAGES
 
@@ -14,13 +17,17 @@ FAKE_URL = "https://example.invalid/webhook/test"  # 가짜 주소. 진짜 웹�
 
 
 @pytest.fixture(autouse=True)
-def setup(monkeypatch):
-    # 왜: 가짜 로그가 모듈 전역이라 매번 비우고, .env의 진짜 웹훅 대신 가짜 주소를 쓴다
-    dn._FAKE_LOGS.clear()
+def setup(tmp_path, monkeypatch):
+    # 왜: 실제 health.db 대신 임시 DB, .env의 진짜 웹훅 대신 가짜 주소를 쓴다
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "test.db")
+    seed(date.today())
     monkeypatch.setenv("DISCORD_WEBHOOK_PATIENT", FAKE_URL)
     monkeypatch.setenv("DISCORD_WEBHOOK_GUARDIAN", FAKE_URL)
-    yield
-    dn._FAKE_LOGS.clear()
+
+
+def saved_logs():
+    with database.connect() as conn:
+        return conn.execute("SELECT success, error FROM notification_log ORDER BY id").fetchall()
 
 
 def fake_post(monkeypatch, behavior):
@@ -52,8 +59,9 @@ def test_성공하면_True와_정해진_문구_전송(monkeypatch):
     assert len(calls) == 1
     assert calls[0]["json"] == {"content": MESSAGES["reminder"]}
     assert calls[0]["timeout"] == dn.TIMEOUT_SEC
-    assert len(dn._FAKE_LOGS) == 1
-    assert dn._FAKE_LOGS[0]["success"] is True and dn._FAKE_LOGS[0]["error"] is None
+    logs = saved_logs()
+    assert len(logs) == 1
+    assert logs[0]["success"] == 1 and logs[0]["error"] is None
 
 
 # ----- 2~3. 보내기 전 실패 -----
@@ -64,7 +72,7 @@ def test_웹훅_env_없으면_False_전송_안_함(monkeypatch):
     calls = fake_post(monkeypatch, never_called)
     assert send_discord("guardian", "guardian") is False
     assert calls == []
-    assert dn._FAKE_LOGS[-1]["success"] is False
+    assert saved_logs()[-1]["success"] == 0
 
 
 @pytest.mark.parametrize("channel,kind", [("doctor", "reminder"), ("patient", "hello")])
@@ -85,8 +93,8 @@ def test_네트워크_오류도_예외_없이_False(monkeypatch, exc):
 
     fake_post(monkeypatch, _raise)
     assert send_discord("patient", "retry") is False
-    assert dn._FAKE_LOGS[-1]["success"] is False
-    assert exc.__name__ in dn._FAKE_LOGS[-1]["error"]
+    assert saved_logs()[-1]["success"] == 0
+    assert exc.__name__ in saved_logs()[-1]["error"]
 
 
 def test_HTTP_오류는_상태코드만_남기고_URL은_숨김(monkeypatch):
@@ -102,7 +110,7 @@ def test_HTTP_오류는_상태코드만_남기고_URL은_숨김(monkeypatch):
 
     fake_post(monkeypatch, _not_found)
     assert send_discord("guardian", "emergency") is False
-    error = dn._FAKE_LOGS[-1]["error"]
+    error = saved_logs()[-1]["error"]
     assert "404" in error
     assert FAKE_URL not in error and "example.invalid" not in error
 
