@@ -17,7 +17,7 @@ from db import database
 from db.seed_fake_data import seed
 from rag.search import INDEX_DIR, load_index
 from mcp_server.device_server import push_demo_reading
-from sim.demo_schedule import (MEASUREMENTS, answer_retake, go_to_next_time, start_day,
+from sim.demo_schedule import (MEASUREMENTS, answer_retake, go_to_next_time, reset_day, start_day,
                                sync_after_chat, time_label)
 from sim.virtual_clock import clock
 from tools.calendar_tools import ics_path, parse_start
@@ -159,9 +159,12 @@ def next_time(chat_history):
 
 
 def reset():
+    """시연을 처음 상태로 되돌린다. DB 기록은 지워지고 가상 데이터로 다시 채워진다."""
     conv.clear()
     pending.clear()
-    return [], ""
+    seed(clock.now().date())  # 빈 DB로는 시연이 안 되므로 처방과 지난 2주 기록까지 다시 넣는다
+    reset_day()
+    return [], "", gr.update(value=None, visible=False), time_label()
 
 
 def build_demo():
@@ -188,7 +191,7 @@ def build_demo():
                 log_box = gr.Textbox(label="도구 호출 로그", lines=22, interactive=False)
         send.click(respond, [box, chat], [box, chat, log_box, ics_file]).then(show_pending, None, [approve_box, approve_md])
         box.submit(respond, [box, chat], [box, chat, log_box, ics_file]).then(show_pending, None, [approve_box, approve_md])
-        clear.click(reset, None, [chat, log_box]).then(show_pending, None, [approve_box, approve_md])
+        clear.click(reset, None, [chat, log_box, ics_file, clock_box]).then(show_pending, None, [approve_box, approve_md])
         ok_btn.click(confirm, [chat], [chat, approve_box, ics_file])
         no_btn.click(cancel, [chat], [chat, approve_box])
         next_button.click(next_time, [chat], [chat, clock_box])

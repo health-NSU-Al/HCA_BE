@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 
 from db.database import get_dose
+from graph import reminder_flow
 from graph.measurement_flow import resume_measurement, start_measurement
 from graph.reminder_flow import is_waiting, resume_reminder, start_reminder
 from sim.virtual_clock import clock
@@ -66,6 +67,14 @@ def start_day() -> None:
     """가상 시계를 오늘 시연 시작 시각으로 맞춘다."""
     _waiting_retake.clear()
     clock.set_time(_at(START_TIME))
+
+
+def reset_day() -> None:
+    """남아 있는 알림 대기를 지우고 하루를 처음부터 시작한다."""
+    for slot in SLOT_KO:
+        # 왜 지우나: 남겨 두면 초기화 뒤 [다음 시각]이 이전 알림을 이어서 놓침으로 기록한다
+        reminder_flow.reminder_graph.checkpointer.delete_thread(f"{_today()}-{slot}")
+    start_day()
 
 
 def _pass_time() -> list[str]:

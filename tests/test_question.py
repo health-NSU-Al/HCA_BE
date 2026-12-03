@@ -124,7 +124,7 @@ def test_정상_답은_messages_형식으로_쌓이고_로그에_도구가_보�
 def test_초기화하면_화면과_기억이_비워진다():
     # 왜: 시연 중 장면을 바꿀 때 이전 대화("그 약")가 남으면 안 된다
     app.conv.history = ["이전 대화"]
-    assert app.reset() == ([], "")
+    assert app.reset()[:2] == ([], "")
     assert app.conv.history == []
 
 
