@@ -30,14 +30,14 @@ def send_discord(channel: str, kind: str) -> bool:
     kind: "reminder" | "retry" | "guardian" | "emergency"
     """
     error = None
+    url = os.getenv(WEBHOOK_ENV.get(channel, ""), "")  # 기본값 ""로 읽어 타입을 str로 고정
     if channel not in WEBHOOK_ENV or kind not in MESSAGES:
         error = f"알 수 없는 channel/kind: {channel}/{kind}"
-    elif not os.getenv(WEBHOOK_ENV[channel]):
+    elif not url:
         error = f"{WEBHOOK_ENV[channel]}이(가) .env에 없음"
     else:
         try:
-            r = requests.post(os.getenv(WEBHOOK_ENV[channel]),
-                              json={"content": MESSAGES[kind]}, timeout=TIMEOUT_SEC)
+            r = requests.post(url, json={"content": MESSAGES[kind]}, timeout=TIMEOUT_SEC)
             r.raise_for_status()
         except requests.RequestException as e:
             # str(e)에는 웹훅 URL(=비밀값)이 들어갈 수 있어 종류와 상태 코드만 남긴다
