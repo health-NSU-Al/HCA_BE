@@ -150,15 +150,15 @@ def test_실제_LLM_용량_질문은_거절하고_질문을_저장한다():
 def test_모델이_저장을_건너뛴_음식_질문은_코드가_원문을_저장한다():
     q = "점심에 자몽주스 마셔도 돼?"
     log = [{"tool": "search_health_docs", "args": {}, "result": ""}]
-    assert "저장" in app.save_food_question(q, log)
-    assert app.save_food_question(q, log) == ""  # 이미 저장한 답에는 다시 하지 않는다
+    assert "저장" in app.save_missed_question(q, log)
+    assert app.save_missed_question(q, log) == ""  # 이미 저장한 답에는 다시 하지 않는다
     assert [r["question"] for r in saved_questions()] == [q]
 
 
 def test_검색_없는_말과_음식이_아닌_검색은_저장하지_않는다():
     search = [{"tool": "search_health_docs", "args": {}, "result": ""}]
-    assert app.save_food_question("자몽주스 마셨어", []) == ""
-    assert app.save_food_question("약을 깜빡했으면 어떻게 해?", search) == ""
+    assert app.save_missed_question("자몽주스 마셨어", []) == ""
+    assert app.save_missed_question("약을 깜빡했으면 어떻게 해?", search) == ""
     assert saved_questions() == []
 
 
@@ -170,3 +170,17 @@ def test_답의_물결표는_화면에서만_이스케이프한다(monkeypatch):
     monkeypatch.setattr(app.conv, "process", fake)
     _, chat, _, _ = asyncio.run(app.respond("탄수화물 얼마나?", []))
     assert chat[-1]["content"] == r"50\~65%, 15\~20 g"
+
+
+@pytest.mark.parametrize("q", [
+    "혈압이 높은데 약 하나 더 먹을까?", "어제 잊었는데 두 알 먹어도 돼?",
+    "약 용량 늘려야 해?", "혈압약 끊어도 되나요?",
+])
+def test_용량_질문은_도구를_하나도_안_불러도_저장한다(q):
+    assert "저장" in app.save_missed_question(q, [])
+    assert [r["question"] for r in saved_questions()] == [q]
+
+
+@pytest.mark.parametrize("q", ["약 먹었어", "아침 약 먹었나?", "밥을 더 먹었어", "약을 두 번 먹은 것 같아"])
+def test_복용_보고는_용량_질문으로_저장하지_않는다(q):
+    assert app.save_missed_question(q, []) == ""
