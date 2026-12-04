@@ -70,4 +70,4 @@ Mac은 `python3`, Windows는 `python`을 쓴다.
 - 각 에이전트는 `한 일 / 바꾼 파일 / 남은 문제 / 다음 에이전트에 넘길 것` 형식으로 보고한다.
 
 ## 미결 사항
-`docs/planning/결정사항.md`「미결 사항」을 확인한다. 특히 **로컬 LLM 요건**(안내서는 Ollama 로컬 모델 요구, 우리는 Gemini API)은 교수님 확인이 필요하다.
+`docs/planning/결정사항.md`「미결 사항」을 확인한다. 로컬 LLM 대신 Gemini API를 쓰는 것은 교수님 확인을 받았다(`결정사항/기술스택.md`「LLM 설정」).
