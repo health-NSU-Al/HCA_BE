@@ -34,7 +34,7 @@ cp .env.example .env                 # Windows: copy .env.example .env
 | 이름 | 내용 |
 |---|---|
 | `GOOGLE_API_KEY` | Google AI Studio에서 발급한 Gemini API 키 (필수) |
-| `LLM_MODEL` | 기본값 `gemini-3.8-flash` |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` (시연에 쓰는 모델) |
 | `DISCORD_WEBHOOK_PATIENT` | 환자용 알림 채널 웹훅 (비우면 디스코드 전송 없이 화면 알림만) |
 | `DISCORD_WEBHOOK_GUARDIAN` | 보호자 알림 채널 웹훅 |
 
