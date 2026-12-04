@@ -310,3 +310,39 @@ def test_직접_입력_혈압이_오류_의심이면_다음_채팅_혈압을_재
 
     assert "다시 재" in first
     assert "138/86" in second
+
+
+def test_도구용_record_reading에_혈당_50을_주면_응급문구와_보호자알림(demo: list) -> None:
+    """6장 Given LLM 도구가 숫자를 꺼냄 / When record_reading / Then 응급 문구, 알림 1번, danger 저장."""
+    reply = demo_schedule.record_reading("glucose", glucose=50)
+
+    assert reply == EMERGENCY_MESSAGE
+    assert demo == [("guardian", "emergency")]
+    assert today_glucose_rows() == [{"judgement": "danger", "source": "manual", "glucose": 50}]
+
+
+def test_record_reading은_빠지거나_범위_밖_값을_저장하지_않는다(demo: list) -> None:
+    """Given 도구 인자가 이상함 / When record_reading / Then 안내 문장만, 저장·알림 없음."""
+    bad = (
+        {"kind": "glucose"},
+        {"kind": "glucose", "glucose": 5000},
+        {"kind": "bp", "systolic": 190},
+        {"kind": "bp", "systolic": 12, "diastolic": 10},
+        {"kind": "hr"},
+    )
+    for args in bad:
+        assert demo_schedule.record_reading(**args) == demo_schedule.INVALID_READING
+
+    assert today_glucose_rows() == []
+    assert today_manual_bp_rows() == []
+    assert demo == []
+
+
+def test_record_reading의_오류_의심_혈압은_다음_채팅_혈압을_재측정으로_받는다() -> None:
+    """① Given 도구로 168/98 / When 채팅 "138/86" / Then 재측정으로 처리."""
+    first = demo_schedule.record_reading("bp", systolic=168, diastolic=98)
+
+    second = demo_schedule.answer_retake("138/86")
+
+    assert "다시 재" in first
+    assert "138/86" in second

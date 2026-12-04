@@ -35,6 +35,7 @@ GLUCOSE_REPORT = re.compile(
 BP_REPORT = re.compile(
     r"\s*(혈압\s*)?(\d{2,3})\s*/\s*(\d{2,3})\s*(mmHg)?\s*(이야|이에요|예요|나왔어|나왔어요|쟀어|쟀어요|측정)?\s*[.!]?\s*"
 )
+INVALID_READING = "측정값을 확인할 수 없어 기록하지 않았어요. 혈압은 \"138/86\", 혈당은 \"혈당 120\"처럼 알려 주세요."
 END_MESSAGE = "오늘 시연 시각이 모두 지났어요."
 
 # shortcut: 재측정 대기는 하나만 기억한다(시연 사용자 1명)
@@ -179,6 +180,33 @@ def answer_retake(text: str) -> str | None:
     return outcome["message"] if outcome else None
 
 
+def record_reading(
+    kind: str,
+    systolic: int | None = None,
+    diastolic: int | None = None,
+    glucose: int | None = None,
+) -> str:
+    """사용자가 알려 준 측정값을 판정 플로우에 넘긴다. 채팅 직접 입력과 LLM 도구가 함께 쓴다.
+
+    Args:
+        kind: "bp"(systolic·diastolic) 또는 "glucose"(glucose).
+        systolic: 수축기 혈압.
+        diastolic: 이완기 혈압.
+        glucose: 혈당 mg/dL.
+
+    Returns:
+        플로우의 안내 문장. 값이 빠졌거나 범위 밖이면 저장하지 않고 INVALID_READING.
+    """
+    # 왜 여기서 검사하나: LLM이 도구 인자를 잘못 채워도 이상한 값이 저장되지 않게 한다
+    if kind == "glucose" and glucose is not None and 20 <= glucose <= 600:
+        return _run_flow({"kind": kind, "glucose": glucose, "source": "manual"})
+    if kind == "bp" and systolic is not None and diastolic is not None:
+        if _is_bp(systolic, diastolic):
+            return _run_flow({"kind": kind, "systolic": systolic,
+                              "diastolic": diastolic, "source": "manual"})
+    return INVALID_READING
+
+
 def answer_manual_reading(text: str) -> str | None:
     """채팅으로 혈당·혈압을 직접 알려 주면 판정 플로우에 넘긴다. 판정은 코드가 한다.
 
@@ -189,13 +217,14 @@ def answer_manual_reading(text: str) -> str | None:
         플로우의 안내 문장. 측정값 보고 문장이 아니면 None.
     """
     found = GLUCOSE_REPORT.fullmatch(text)
-    if found and 20 <= int(found[1]) <= 600:
-        return _run_flow({"kind": "glucose", "glucose": int(found[1]), "source": "manual"})
-    found = BP_REPORT.fullmatch(text)
-    if not found or not _is_bp(int(found[2]), int(found[3])):
+    if found:
+        reply = record_reading("glucose", glucose=int(found[1]))
+    elif found := BP_REPORT.fullmatch(text):
+        reply = record_reading("bp", systolic=int(found[2]), diastolic=int(found[3]))
+    else:
         return None
-    return _run_flow({"kind": "bp", "systolic": int(found[2]),
-                      "diastolic": int(found[3]), "source": "manual"})
+    # 범위 밖 숫자는 측정값이 아니라고 보고 LLM에 넘긴다
+    return None if reply == INVALID_READING else reply
 
 
 def go_to_next_time() -> list[str]:
