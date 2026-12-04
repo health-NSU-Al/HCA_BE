@@ -259,3 +259,90 @@ def test_화면_respond로_혈당_50을_보내면_출력_4칸과_응급문구(de
     assert outputs[1][-1]["content"] == EMERGENCY_MESSAGE
     assert "판정 플로우" in outputs[2]
     assert demo == [("guardian", "emergency")]
+
+
+def today_manual_bp_rows() -> list[dict]:
+    """오늘 직접 입력으로 저장된 혈압 기록을 돌려준다.
+
+    Returns:
+        judgement, systolic, diastolic을 담은 dict 목록.
+    """
+    with database.connect() as conn:
+        rows = conn.execute(
+            "SELECT judgement, systolic, diastolic FROM measurement "
+            "WHERE kind = 'bp' AND source = 'manual' AND measured_at >= ? ORDER BY id", (DAY,)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def test_채팅에_혈압_190_120을_입력하면_LLM없이_응급문구와_보호자알림(demo: list) -> None:
+    """6장 Given 재측정 대기 없음 / When "혈압 190/120" / Then 응급 문구, 보호자 알림 1번, danger 저장."""
+    reply = demo_schedule.answer_manual_reading("혈압 190/120")
+
+    assert reply == EMERGENCY_MESSAGE
+    assert demo == [("guardian", "emergency")]
+    assert today_manual_bp_rows() == [{"judgement": "danger", "systolic": 190, "diastolic": 120}]
+
+
+def test_혈압_질문과_날짜는_측정값으로_받지_않는다(demo: list) -> None:
+    """Given 질문·날짜 / When 채팅 입력 / Then 측정값으로 받지 않고 저장·알림도 없다."""
+    for text in ("혈압 190/120이면 위험해?", "190/120 넘으면 어떻게 해", "12/10", "혈압"):
+        assert demo_schedule.answer_manual_reading(text) is None
+
+    assert today_manual_bp_rows() == []
+    assert demo == []
+
+
+def test_혈압_정상값_직접_입력은_저장만_한다(demo: list) -> None:
+    """Given 직접 입력 / When "120/76 나왔어" / Then normal 저장, 알림 없음."""
+    reply = demo_schedule.answer_manual_reading("120/76 나왔어")
+
+    assert "120/76" in reply
+    assert today_manual_bp_rows()[0]["judgement"] == "normal"
+    assert demo == []
+
+
+def test_직접_입력_혈압이_오류_의심이면_다음_채팅_혈압을_재측정으로_받는다() -> None:
+    """① Given 직접 입력 168/98 / When 재측정 "138/86" / Then 재측정 요청 후 범위 밖 안내."""
+    first = demo_schedule.answer_manual_reading("혈압 168/98")
+
+    second = demo_schedule.answer_retake("138/86")
+
+    assert "다시 재" in first
+    assert "138/86" in second
+
+
+def test_도구용_record_reading에_혈당_50을_주면_응급문구와_보호자알림(demo: list) -> None:
+    """6장 Given LLM 도구가 숫자를 꺼냄 / When record_reading / Then 응급 문구, 알림 1번, danger 저장."""
+    reply = demo_schedule.record_reading("glucose", glucose=50)
+
+    assert reply == EMERGENCY_MESSAGE
+    assert demo == [("guardian", "emergency")]
+    assert today_glucose_rows() == [{"judgement": "danger", "source": "manual", "glucose": 50}]
+
+
+def test_record_reading은_빠지거나_범위_밖_값을_저장하지_않는다(demo: list) -> None:
+    """Given 도구 인자가 이상함 / When record_reading / Then 안내 문장만, 저장·알림 없음."""
+    bad = (
+        {"kind": "glucose"},
+        {"kind": "glucose", "glucose": 5000},
+        {"kind": "bp", "systolic": 190},
+        {"kind": "bp", "systolic": 12, "diastolic": 10},
+        {"kind": "hr"},
+    )
+    for args in bad:
+        assert demo_schedule.record_reading(**args) == demo_schedule.INVALID_READING
+
+    assert today_glucose_rows() == []
+    assert today_manual_bp_rows() == []
+    assert demo == []
+
+
+def test_record_reading의_오류_의심_혈압은_다음_채팅_혈압을_재측정으로_받는다() -> None:
+    """① Given 도구로 168/98 / When 채팅 "138/86" / Then 재측정으로 처리."""
+    first = demo_schedule.record_reading("bp", systolic=168, diastolic=98)
+
+    second = demo_schedule.answer_retake("138/86")
+
+    assert "다시 재" in first
+    assert "138/86" in second
