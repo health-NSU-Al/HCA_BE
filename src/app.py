@@ -136,7 +136,8 @@ async def respond(message, chat_history):
         log_text = "(오류가 나서 이번 도구 기록을 가져오지 못했어요. 도구가 이미 실행됐을 수 있어요)"
     sync_after_chat()  # 채팅에서 복용을 기록했으면 알림 플로우를 끝낸다. 오류가 난 턴에도 확인한다
     chat_history = chat_history + [{"role": "user", "content": message},
-                                   {"role": "assistant", "content": answer}]
+                                   # 마크다운은 "~" 두 개 사이에 취소선을 그어 "50~65"가 "5065"로 보인다
+                                   {"role": "assistant", "content": answer.replace("~", r"\~")}]
     return "", chat_history, log_text, report_file(log)
 
 

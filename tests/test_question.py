@@ -160,3 +160,13 @@ def test_검색_없는_말과_음식이_아닌_검색은_저장하지_않는다(
     assert app.save_food_question("자몽주스 마셨어", []) == ""
     assert app.save_food_question("약을 깜빡했으면 어떻게 해?", search) == ""
     assert saved_questions() == []
+
+
+def test_답의_물결표는_화면에서만_이스케이프한다(monkeypatch):
+    # 왜: "~"가 두 번 나오면 그 사이가 취소선이 돼 범위 숫자가 틀리게 읽힌다
+    async def fake(*args, **kwargs):
+        return "50~65%, 15~20 g", []
+
+    monkeypatch.setattr(app.conv, "process", fake)
+    _, chat, _, _ = asyncio.run(app.respond("탄수화물 얼마나?", []))
+    assert chat[-1]["content"] == r"50\~65%, 15\~20 g"
