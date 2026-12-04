@@ -31,6 +31,10 @@ BP_PATTERN = re.compile(r"(\d{2,3})\s*/\s*(\d{2,3})")
 GLUCOSE_REPORT = re.compile(
     r"\s*혈당\s*(\d{2,3})\s*(mg/dL)?\s*(이야|이에요|예요|나왔어|나왔어요|쟀어|쟀어요|측정)?\s*[.!]?\s*"
 )
+# 혈압도 같은 이유로 문장 전체만 받는다. "혈압"이라는 말은 빼고 숫자만 써도 된다
+BP_REPORT = re.compile(
+    r"\s*(혈압\s*)?(\d{2,3})\s*/\s*(\d{2,3})\s*(mmHg)?\s*(이야|이에요|예요|나왔어|나왔어요|쟀어|쟀어요|측정)?\s*[.!]?\s*"
+)
 END_MESSAGE = "오늘 시연 시각이 모두 지났어요."
 
 # shortcut: 재측정 대기는 하나만 기억한다(시연 사용자 1명)
@@ -125,10 +129,35 @@ def _measure(reading: dict) -> str:
     Returns:
         화면에 띄울 안내 문장.
     """
+    return f"측정기: {_run_flow(reading)}"
+
+
+def _run_flow(reading: dict) -> str:
+    """판정 플로우를 돌리고, 재측정을 요청했으면 대기 중이라고 기억한다.
+
+    Args:
+        reading: start_measurement에 넘길 인자.
+
+    Returns:
+        플로우의 안내 문장.
+    """
     outcome = start_measurement(**reading)
     if outcome["waiting"]:
         _waiting_retake[:] = [outcome["thread_id"]]
-    return f"측정기: {outcome['message']}"
+    return outcome["message"]
+
+
+def _is_bp(systolic: int, diastolic: int) -> bool:
+    """혈압으로 볼 수 있는 숫자인지 확인한다. 날짜("12/10")를 거른다.
+
+    Args:
+        systolic: 수축기 혈압.
+        diastolic: 이완기 혈압.
+
+    Returns:
+        범위 안이면 True.
+    """
+    return 60 <= systolic <= 300 and 30 <= diastolic <= 200
 
 
 def answer_retake(text: str) -> str | None:
@@ -144,26 +173,29 @@ def answer_retake(text: str) -> str | None:
     if not _waiting_retake or not found:
         return None
     systolic, diastolic = int(found[1]), int(found[2])
-    if not (60 <= systolic <= 300 and 30 <= diastolic <= 200):
+    if not _is_bp(systolic, diastolic):
         return None
     outcome = resume_measurement(_waiting_retake.pop(), systolic, diastolic)
     return outcome["message"] if outcome else None
 
 
 def answer_manual_reading(text: str) -> str | None:
-    """채팅으로 혈당을 직접 알려 주면 판정 플로우에 넘긴다. 판정은 코드가 한다.
+    """채팅으로 혈당·혈압을 직접 알려 주면 판정 플로우에 넘긴다. 판정은 코드가 한다.
 
     Args:
         text: 사용자가 채팅창에 입력한 글.
 
     Returns:
-        플로우의 안내 문장. 혈당 보고 문장이 아니면 None.
+        플로우의 안내 문장. 측정값 보고 문장이 아니면 None.
     """
     found = GLUCOSE_REPORT.fullmatch(text)
-    if not found or not 20 <= int(found[1]) <= 600:
+    if found and 20 <= int(found[1]) <= 600:
+        return _run_flow({"kind": "glucose", "glucose": int(found[1]), "source": "manual"})
+    found = BP_REPORT.fullmatch(text)
+    if not found or not _is_bp(int(found[2]), int(found[3])):
         return None
-    outcome = start_measurement("glucose", glucose=int(found[1]), source="manual")
-    return outcome["message"]
+    return _run_flow({"kind": "bp", "systolic": int(found[2]),
+                      "diastolic": int(found[3]), "source": "manual"})
 
 
 def go_to_next_time() -> list[str]:
