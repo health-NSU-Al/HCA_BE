@@ -98,13 +98,19 @@ def error_message(e: Exception) -> str:
 FOOD_QUESTION = re.compile(r"주스|자몽|술|커피|우유|음식|마셔|마시")
 
 
-def save_food_question(message: str, log: list) -> str:
-    """음식·약 질문을 검색했는데 모델이 저장을 건너뛰면 코드가 원문을 저장한다 (시나리오 ④ → ⑨).
+# 용량을 바꿔도 되는지 묻는 말. "약 먹었어" 같은 보고는 걸리지 않게 묻는 어미까지 본다
+DOSE_QUESTION = re.compile(r"(더|두\s?배|두\s?알|반\s?알)\s*(먹|드).*(까|돼|되|도)|용량|몇\s?알|약.*(줄여|줄이|늘려|늘리|끊)")
 
+
+def save_missed_question(message: str, log: list) -> str:
+    """모델이 저장을 건너뛴 용량 질문·음식 질문 원문을 코드가 저장한다 (시나리오 ② ④ → ⑨).
+
+    용량 질문은 항상, 음식 질문은 검색까지 한 경우에 저장한다.
     답에 덧붙일 안내 문장을 돌려준다. 저장할 일이 없으면 빈 문자열.
     """
     used = [x["tool"] for x in log]
-    if "search_health_docs" not in used or "save_doctor_question" in used or not FOOD_QUESTION.search(message):
+    food = "search_health_docs" in used and FOOD_QUESTION.search(message)
+    if "save_doctor_question" in used or not (food or DOSE_QUESTION.search(message)):
         return ""
     result = save_doctor_question.invoke({"question": message})
     log.append({"tool": "save_doctor_question", "args": {"question": message}, "result": result})
@@ -127,7 +133,7 @@ async def respond(message, chat_history):
     log = []
     try:
         answer, log = await conv.process(message, active_tools, approve)
-        answer += save_food_question(message, log)
+        answer += save_missed_question(message, log)
         # 위험 판정이 나오면 LLM이 쓴 답은 버리고 정해진 문구만 보여 준다 (절대 원칙 2)
         if any(x["tool"] == "record_measurement" and x["result"] == EMERGENCY_MESSAGE for x in log):
             answer = EMERGENCY_MESSAGE
