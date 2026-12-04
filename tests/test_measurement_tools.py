@@ -12,6 +12,7 @@ from db import database
 from db.seed_fake_data import seed
 from graph import measurement_flow
 from rules.health_rules import EMERGENCY_MESSAGE
+from sim.demo_schedule import INVALID_READING
 from tools.measurement_tools import record_measurement
 
 
@@ -47,7 +48,7 @@ def test_혈당_50은_응급문구_보호자알림_danger저장(sent):
 
 def test_빠지거나_범위를_벗어난_값은_저장하지_않는다(sent):
     for args in ({"kind": "bp", "systolic": 120}, {"kind": "glucose", "glucose": 5}, {"kind": "hr"}):
-        assert "기록하지 않았어요" in record_measurement.invoke(args)
+        assert record_measurement.invoke(args) == INVALID_READING
     assert today_rows() == [] and sent == []
 
 
