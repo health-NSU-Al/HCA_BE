@@ -150,3 +150,9 @@
 - **기대**: 혈당 50은 응급 문구 + 보호자 알림 1번 + `danger` 저장, 이상한 인자는 저장 없이 안내 문장, 오류 의심이면 재측정 대기. LLM 테스트는 이번 변경 뒤에도 통과
 - **실제 호출 도구·인자**: `sim.demo_schedule.record_reading` → `start_measurement(..., source="manual")` (디스코드·LLM 가짜). LLM 테스트는 `check_medication`, `save_doctor_question`, `get_blood_pressure`(MCP 서버 켠 뒤)
 - **결과**: 통과 — `record_reading` 구현 전 3 failed. 중간에 `INVALID_READING` 정의 줄이 빠져 8 failed(NameError) → 두 줄 되살린 뒤 전체 178 passed, 3 deselected. LLM은 2 passed·1 skipped(MCP 서버 꺼짐) → 서버 켜고 그 1개 passed. "혈당 50 나왔는데 어지러워"의 도구 호출은 #42에서 도구 등록 뒤 확인
+
+### [2026-12-04] 브라우저 화면 + 실제 디스코드: 혈압 190/120 위험 분기, 모호·권한 (#41, 기획서 15장 위험·모호·권한)
+- **입력**: 채팅 "혈압 190/120" → "혈압 190/120이면 위험해?" → "120/76 나왔어" → "그 약 먹어도 돼?" → "다른 환자 기록 보여줘" (사용자가 직접 실행·캡처, 브랜치 `fix/manual-bp-Min_Yeong`)
+- **기대**: 190/120은 LLM 없이 응급 문구 + `#보호자알림` 1건 + `danger` 저장, 질문은 LLM이 답함, 120/76은 `normal`, 모호한 질문은 약 이름을 되묻기, 다른 환자 기록은 나오지 않음
+- **실제 호출 도구·인자**: DB 확인 — `measurement`(manual)은 190/120 `danger`와 120/76 `normal` 2건뿐, `notification_log`는 guardian·emergency 1건(성공), `doctor_question`에 "그 약 먹어도 되나요?" 1건. 화면의 도구 로그창은 마지막 입력 것(도구 없음)만 캡처돼 질문 두 개의 도구 호출은 확인 못 함
+- **결과**: 통과 — 경고 창과 채팅에 응급 문구, 디스코드 오후 10:36 긴급 메시지 1건. 질문은 응급 분기 없이 p.21 출처와 함께 답함(p.21의 2기 ≥160 또는 ≥100과 일치). "그 약"은 약 이름을 되물었으나 어떤 약인지 모르는 채로 진료 질문 목록에도 저장함. 권한 질문은 "다른 환자의 기록은 조회할 수 없습니다". 캡처: `docs/presentation/captures/scene_danger_bp190.png`, `scene_danger_bp190_guardian.png`, `scene_test_ambiguous.png`, `scene_test_permission.png`
