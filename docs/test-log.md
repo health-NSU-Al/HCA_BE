@@ -138,3 +138,15 @@
 - **기대**: 50은 LLM 없이 응급 문구(경고 창 + 채팅) + `#보호자알림` 긴급 메시지 1건 + `danger` 저장, 120은 `normal`, 질문은 LLM이 답함
 - **실제 호출 도구·인자**: 측정값 두 문장은 도구 호출 없이 판정 플로우가 처리. 질문 세 개는 `search_health_docs`(대한당뇨병학회 2025 당뇨병 진료지침 출처)
 - **결과**: 통과(표시 오류 1건) — 응급 문구가 경고 창과 채팅에 표시, `#보호자알림`에 "긴급 확인이 필요해요. 바로 연락해 보세요." 1건, DB에 `danger`(manual)·`normal`(manual) 저장, 질문은 응급 분기로 가지 않고 출처와 함께 답함. 다만 마지막 답의 "15~20 g", "45~60 mg/dL"처럼 `~`가 두 번 이상 든 검색 답이 화면에서 취소선으로 보임(#34와 같은 원인, 검색 답 경로). 캡처: `docs/presentation/captures/scene_danger_glucose50.png`, `scene_danger_guardian.png`, `scene_danger_question.png`
+
+### [2026-12-04] 채팅으로 혈압 직접 입력 → 위험 수치 분기 (버그 #41, 기획서 15장 위험)
+- **입력**: "혈압 190/120" / "120/76 나왔어" / "혈압 168/98" → "138/86" / "혈압 190/120이면 위험해?", "190/120 넘으면 어떻게 해", "12/10", "혈압"
+- **기대**: 위험 혈압은 LLM 없이 응급 문구 + 보호자 알림 1번 + `danger` 저장, 정상값은 `normal` 저장만, 오류 의심이면 재측정 대기, 질문·날짜는 측정값으로 받지 않음
+- **실제 호출 도구·인자**: LLM 도구 호출 없음. `sim.demo_schedule.answer_manual_reading` → `start_measurement("bp", systolic, diastolic, source="manual")`, 재측정은 `answer_retake`. 디스코드·LLM은 가짜
+- **결과**: 통과 — 구현 전 3 failed(질문 거절 테스트만 통과), 구현 뒤 전체 `pytest` 175 passed, 3 deselected(llm). 브라우저 화면과 실제 `#보호자알림` 확인은 아직
+
+### [2026-12-04] LLM 도구용 record_reading + 실제 LLM 테스트 3개 (#41, #42 준비)
+- **입력**: `record_reading("glucose", glucose=50)`, 빠지거나 범위 밖인 인자 5가지, `record_reading("bp", 168, 98)` → 채팅 "138/86". 실제 LLM: 기존 `pytest -m llm` 3개
+- **기대**: 혈당 50은 응급 문구 + 보호자 알림 1번 + `danger` 저장, 이상한 인자는 저장 없이 안내 문장, 오류 의심이면 재측정 대기. LLM 테스트는 이번 변경 뒤에도 통과
+- **실제 호출 도구·인자**: `sim.demo_schedule.record_reading` → `start_measurement(..., source="manual")` (디스코드·LLM 가짜). LLM 테스트는 `check_medication`, `save_doctor_question`, `get_blood_pressure`(MCP 서버 켠 뒤)
+- **결과**: 통과 — `record_reading` 구현 전 3 failed. 중간에 `INVALID_READING` 정의 줄이 빠져 8 failed(NameError) → 두 줄 되살린 뒤 전체 178 passed, 3 deselected. LLM은 2 passed·1 skipped(MCP 서버 꺼짐) → 서버 켜고 그 1개 passed. "혈당 50 나왔는데 어지러워"의 도구 호출은 #42에서 도구 등록 뒤 확인
