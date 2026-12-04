@@ -128,6 +128,12 @@ async def respond(message, chat_history):
     try:
         answer, log = await conv.process(message, active_tools, approve)
         answer += save_food_question(message, log)
+        # 위험 판정이 나오면 LLM이 쓴 답은 버리고 정해진 문구만 보여 준다 (절대 원칙 2)
+        if any(x["tool"] == "record_measurement" and x["result"] == EMERGENCY_MESSAGE for x in log):
+            answer = EMERGENCY_MESSAGE
+            gr.Warning(answer, duration=None)
+            if conv.history:
+                conv.history[-1] = AIMessage(answer)
         log_text = format_log(log)
     except Exception as e:  # 실패한 턴은 기억에 남지 않는다 (process가 끝나야 history를 바꿈)
         answer = error_message(e)
