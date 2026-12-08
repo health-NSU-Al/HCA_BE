@@ -346,3 +346,32 @@ def test_record_reading의_오류_의심_혈압은_다음_채팅_혈압을_재�
 
     assert "다시 재" in first
     assert "138/86" in second
+
+
+def test_측정기_위험값과_채팅_입력은_같은_판정으로_표에_남는다(demo: list) -> None:
+    """Given 07:00 / When 측정기 버튼과 채팅에 185/115 / Then 두 경로 모두 위험, 보호자 알림 2회."""
+    history, _ = app.device_reading([])
+    asyncio.run(app.respond("185/115", history))
+    view = app.records_view()
+    assert history[-1]["content"].endswith(EMERGENCY_MESSAGE)
+    assert "| 185/115 | 측정기 (device) | 위험 |" in view
+    assert "| 185/115 | 직접 입력 (manual) | 위험 |" in view
+    assert demo.count(("guardian", "emergency")) == 2
+
+
+def test_먹었어요_버튼은_대기_중인_약만_기록한다(demo: list) -> None:
+    """Given 알림 전, 08:00 알림 / When 버튼 / Then 전에는 기록 없음, 뒤에는 아침만 복용."""
+    assert app.took_it([])[0]["content"] == app.NO_WAITING
+    assert database.get_dose(DAY, "morning") is None
+    go_to("08:00")
+    app.took_it([])
+    assert database.get_dose(DAY, "morning")["status"] == "taken"
+    assert not flow.is_waiting(DAY, "morning")
+    assert "| 아침 | 복용 (08:00) |" in app.records_view()
+
+
+def test_무응답이면_복용_여부_미확인으로_보인다(demo: list) -> None:
+    """Given 19:00 알림 / When 응답 없이 20:00 / Then 표와 알림에 "복용 여부 미확인"."""
+    notices = go_to("20:00")
+    assert any("복용 여부 미확인" in n for n in notices)
+    assert "| 저녁 | 복용 여부 미확인 |" in app.records_view()
