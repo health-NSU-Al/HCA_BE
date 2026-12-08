@@ -348,15 +348,31 @@ def test_record_reading의_오류_의심_혈압은_다음_채팅_혈압을_재�
     assert "138/86" in second
 
 
-def test_측정기_위험값과_채팅_입력은_같은_판정으로_표에_남는다(demo: list) -> None:
-    """Given 07:00 / When 측정기 버튼과 채팅에 185/115 / Then 두 경로 모두 위험, 보호자 알림 2회."""
-    history, _ = app.device_reading([])
+def test_측정기_위험값과_채팅_입력은_같은_판정으로_표에_남는다(demo: list, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given 07:00, 혈압계 값 185/115 / When 측정기 버튼과 채팅에 185/115 / Then 두 경로 모두 위험, 보호자 알림 2회."""
+    async def cuff():
+        return 185, 115
+
+    monkeypatch.setattr(app, "read_cuff", cuff)  # 서버 없이 돌린다
+    history, _ = asyncio.run(app.device_reading([]))
     asyncio.run(app.respond("185/115", history))
     view = app.records_view()
     assert history[-1]["content"].endswith(EMERGENCY_MESSAGE)
     assert "| 185/115 | 측정기 (device) | 위험 |" in view
     assert "| 185/115 | 직접 입력 (manual) | 위험 |" in view
     assert demo.count(("guardian", "emergency")) == 2
+
+
+def test_측정기_서버가_꺼지면_기록하지_않고_안내한다(demo: list, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given MCP 서버 꺼짐 / When 측정기 버튼 / Then 안내만 하고 알림·기록 없음."""
+    async def off():
+        raise ConnectionError
+
+    monkeypatch.setattr(app, "read_cuff", off)
+    history, _ = asyncio.run(app.device_reading([]))
+    assert history[-1]["content"].endswith(app.NO_DEVICE)
+    assert "185/115" not in app.records_view()
+    assert demo == []
 
 
 def test_먹었어요_버튼은_대기_중인_약만_기록한다(demo: list) -> None:

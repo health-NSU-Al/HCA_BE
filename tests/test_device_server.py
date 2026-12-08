@@ -135,7 +135,7 @@ def _fake_client(get_tools):
 
 def test_레지스트리는_push_reading을_LLM에_주지_않는다(monkeypatch):
     # 왜: 쓰기 도구(push_reading)를 LLM이 부르면 가짜 측정값을 지어 넣을 수 있다
-    names = ["get_blood_pressure", "get_glucose", "get_heart_rate", "push_reading"]
+    names = ["get_blood_pressure", "get_glucose", "get_heart_rate", "push_reading", "read_cuff"]
     monkeypatch.setattr(registry, "MultiServerMCPClient", _fake_client(lambda: [_Tool(n) for n in names]))
     tools = asyncio.run(registry.load_tools())
     got = [t.name for t in tools]

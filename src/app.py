@@ -13,13 +13,13 @@ from langchain_core.messages import AIMessage, HumanMessage
 import config
 from agent.memory import Conversation
 from agent.run_agent import as_text
-from agent.tool_registry import TOOLS, load_tools
+from agent.tool_registry import TOOLS, load_tools, read_cuff
 from db import database
 from db.seed_fake_data import seed
 from graph.measurement_flow import start_measurement
 from graph.reminder_flow import is_waiting
 from rag.search import INDEX_DIR, load_index
-from mcp_server.device_server import push_demo_reading
+from mcp_server.device_server import DEMO_CUFF, push_demo_reading
 from rules.health_rules import EMERGENCY_MESSAGE
 from sim.demo_schedule import (MEASUREMENTS, answer_manual_reading, answer_retake, go_to_next_time,
                                reset_day, start_day, sync_after_chat, time_label)
@@ -166,7 +166,6 @@ def report_file(log):
     return gr.skip()
 
 
-DEVICE_DANGER = (185, 115)  # 시연용 위험 혈압 (180/110 이상)
 NO_WAITING = "응답을 기다리는 복약 알림이 없어요."
 JUDGE_KO = {"normal": "정상", "out": "범위 밖", "suspect": "측정 오류 의심", "danger": "위험"}
 SOURCE_KO = {"device": "측정기 (device)", "manual": "직접 입력 (manual)"}
@@ -191,11 +190,19 @@ def records_view() -> str:
     return "\n".join(lines)
 
 
-def device_reading(chat_history):
-    """측정기에서 위험 혈압이 온 상황. 채팅 직접 입력과 같은 판정 플로우를 source만 바꿔 부른다."""
-    systolic, diastolic = DEVICE_DANGER
-    message = start_measurement("bp", systolic=systolic, diastolic=diastolic, source="device")["message"]
-    notice = f"측정기 {systolic}/{diastolic}: {message}"
+NO_DEVICE = "측정기에 연결할 수 없어 기록하지 않았어요. 값을 채팅에 직접 입력해 주세요."
+
+
+async def device_reading(chat_history):
+    """가상 혈압계(MCP 서버)에서 값을 받아, 채팅 직접 입력과 같은 판정 플로우를 source만 바꿔 부른다."""
+    try:
+        systolic, diastolic = await read_cuff()
+    except Exception as e:  # 서버가 꺼져 있어도 화면은 계속 쓴다
+        print(f"[MCP] 측정값을 받지 못했어요 ({type(e).__name__})")
+        notice = NO_DEVICE
+    else:
+        message = start_measurement("bp", systolic=systolic, diastolic=diastolic, source="device")["message"]
+        notice = f"측정기 {systolic}/{diastolic}: {message}"
     show_notice(notice)
     return chat_history + [{"role": "assistant", "content": f"🔔 [{time_label()}] {notice}"}], time_label()
 
@@ -257,7 +264,7 @@ def build_demo():
                 # 왼쪽에 둔다: 닫을 때까지 남는 경고창(오른쪽 위)에 가려지지 않게
                 with gr.Row():
                     took_button = gr.Button("먹었어요")
-                    device_button = gr.Button("측정기 {}/{} 받기".format(*DEVICE_DANGER))
+                    device_button = gr.Button("측정기 {}/{} 받기".format(*DEMO_CUFF))
                 # 승인 칸: 되돌리기 어려운 도구(NEED_APPROVAL) 요청이 있을 때만 보인다
                 with gr.Column(visible=False) as approve_box:
                     approve_md = gr.Markdown()
