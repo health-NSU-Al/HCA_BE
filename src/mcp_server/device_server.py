@@ -152,6 +152,16 @@ def push_reading(kind: str, systolic: int | None = None, diastolic: int | None =
         return f"{kind} 측정값을 저장했어요 (measurement id={cur.lastrowid})."
 
 
+DEMO_CUFF = (185, 115)  # 시연용 가상 혈압계 값. 위험 기준 180/110 이상
+
+
+@mcp.tool()
+def read_cuff() -> str:
+    """앱 전용: 가상 혈압계가 지금 잰 값을 "수축기/이완기"로 돌려준다. (LLM 도구 목록에는 넣지 않는다)"""
+    # 저장하지 않는다. 판정과 저장은 값을 받은 앱의 판정 플로우가 한 번만 한다
+    return f"{DEMO_CUFF[0]}/{DEMO_CUFF[1]}"
+
+
 # 시연 장면의 기기 값 (시나리오 ⑥ ⑦). ① 재측정은 플로우 B가 있어야 해서 넣지 않는다
 DEMO_READINGS = {
     "14:00": ({"kind": "glucose", "glucose": 195}, "혈당 195 mg/dL 측정값이 들어왔어요."),

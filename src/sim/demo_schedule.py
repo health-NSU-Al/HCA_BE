@@ -102,7 +102,7 @@ def _pass_time() -> list[str]:
             notices.append(f"{ko} 약: {waiting['message']}")
         elif get_dose(day, slot)["status"] == "missed":
             # 디스코드는 실패할 수 있어 "보냈다"가 아니라 "알림 단계"라고 말한다
-            notices.append(f"{ko} 약: 응답이 없어 놓침으로 기록하고 보호자(가상) 알림을 실행했어요.")
+            notices.append(f"{ko} 약: 응답이 없어 복용 여부 미확인으로 기록하고 보호자(가상) 알림을 실행했어요.")
     return notices
 
 

@@ -75,7 +75,7 @@ def test_조회_문장은_놓침과_늦게_복용을_구분():
     # 왜: missed를 "드셨어요"로 말하면 사용자가 약을 먹은 줄 착각한다
     database.record_dose(_today(), "evening", "missed")
     evening = get_today_medications.invoke({}).splitlines()[1]
-    assert "놓친 걸로 기록돼 있어요" in evening
+    assert "복용 여부 미확인으로 기록돼 있어요" in evening
     check_medication.invoke({"slot": "evening"})
     evening = get_today_medications.invoke({}).splitlines()[1]
     assert "늦게 드셨어요" in evening

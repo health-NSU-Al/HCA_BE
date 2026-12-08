@@ -10,18 +10,22 @@ import gradio as gr
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+import config
 from agent.memory import Conversation
 from agent.run_agent import as_text
-from agent.tool_registry import TOOLS, load_tools
+from agent.tool_registry import TOOLS, load_tools, read_cuff
 from db import database
 from db.seed_fake_data import seed
+from graph.measurement_flow import start_measurement
+from graph.reminder_flow import is_waiting
 from rag.search import INDEX_DIR, load_index
-from mcp_server.device_server import push_demo_reading
+from mcp_server.device_server import DEMO_CUFF, push_demo_reading
 from rules.health_rules import EMERGENCY_MESSAGE
 from sim.demo_schedule import (MEASUREMENTS, answer_manual_reading, answer_retake, go_to_next_time,
                                reset_day, start_day, sync_after_chat, time_label)
 from sim.virtual_clock import clock
 from tools.calendar_tools import ics_path, parse_start
+from tools.medication_tools import SLOT_KO, check_medication
 from tools.question_tools import save_doctor_question
 from tools.report_tools import report_path
 
@@ -162,6 +166,66 @@ def report_file(log):
     return gr.skip()
 
 
+NO_WAITING = "응답을 기다리는 복약 알림이 없어요."
+JUDGE_KO = {"normal": "정상", "out": "범위 밖", "suspect": "측정 오류 의심", "danger": "위험"}
+SOURCE_KO = {"device": "측정기 (device)", "manual": "직접 입력 (manual)"}
+DOSE_KO = {"taken": "복용 ({t})", "late": "늦게 복용 ({t})", "missed": "복용 여부 미확인"}
+
+
+def records_view() -> str:
+    """최근 측정 5건과 오늘 복약 기록을 표(마크다운)로 만든다. DB에 남은 값을 그대로 보여 준다."""
+    with database.connect() as conn:
+        rows = conn.execute("SELECT * FROM measurement WHERE patient_id = ? ORDER BY measured_at DESC, id DESC LIMIT 5",
+                            (config.PATIENT_ID,)).fetchall()
+    lines = ["**최근 측정**", "", "| 시각 | 값 | 입력 경로 | 판정 |", "|---|---|---|---|"]
+    for r in rows:
+        value = f"{r['systolic']}/{r['diastolic']}" if r["kind"] == "bp" else f"혈당 {r['glucose']}"
+        lines.append(f"| {r['measured_at'][5:16]} | {value} | {SOURCE_KO.get(r['source'], '-')} "
+                     f"| {JUDGE_KO.get(r['judgement'], '-')} |")
+    lines += ["", "**오늘 복약**", "", "| 시간대 | 기록 |", "|---|---|"]
+    for slot, ko in SLOT_KO.items():
+        dose = database.get_dose(f"{clock.now():%Y-%m-%d}", slot)
+        state = DOSE_KO[dose["status"]].format(t=dose["checked_at"][11:16]) if dose else "기록 없음"
+        lines.append(f"| {ko} | {state} |")
+    return "\n".join(lines)
+
+
+NO_DEVICE = "측정기에 연결할 수 없어 기록하지 않았어요. 값을 채팅에 직접 입력해 주세요."
+
+
+async def device_reading(chat_history):
+    """가상 혈압계(MCP 서버)에서 값을 받아, 채팅 직접 입력과 같은 판정 플로우를 source만 바꿔 부른다."""
+    try:
+        systolic, diastolic = await read_cuff()
+    except Exception as e:  # 서버가 꺼져 있어도 화면은 계속 쓴다
+        print(f"[MCP] 측정값을 받지 못했어요 ({type(e).__name__})")
+        notice = NO_DEVICE
+    else:
+        message = start_measurement("bp", systolic=systolic, diastolic=diastolic, source="device")["message"]
+        notice = f"측정기 {systolic}/{diastolic}: {message}"
+    show_notice(notice)
+    return chat_history + [{"role": "assistant", "content": f"🔔 [{time_label()}] {notice}"}], time_label()
+
+
+def took_it(chat_history):
+    """[먹었어요]: 응답을 기다리는 약만 복용으로 기록한다."""
+    day = f"{clock.now():%Y-%m-%d}"
+    waiting = [slot for slot in SLOT_KO if is_waiting(day, slot)]
+    answer = "\n".join(check_medication.invoke({"slot": slot}) for slot in waiting) or NO_WAITING
+    sync_after_chat()
+    if waiting:
+        remember("먹었어요", answer)
+    return chat_history + [{"role": "assistant", "content": answer}]
+
+
+def show_notice(notice: str) -> None:
+    """위험 안내는 입력 경로와 상관없이 닫을 때까지 남는 경고로 띄운다."""
+    if EMERGENCY_MESSAGE in notice:
+        gr.Warning(notice, duration=None)
+    else:
+        gr.Info(notice, duration=10)
+
+
 def next_time(chat_history):
     """가상 시계를 다음 시연 시각으로 넘기고, 알림을 토스트와 채팅창에 보여 준다."""
     notices = go_to_next_time()
@@ -169,7 +233,7 @@ def next_time(chat_history):
     if time_label() not in MEASUREMENTS and (reading := push_demo_reading(clock.now())):
         notices.append(reading)
     for notice in notices:
-        gr.Info(notice, duration=10)
+        show_notice(notice)
         chat_history = chat_history + [{"role": "assistant",
                                         "content": f"🔔 [{time_label()}] {notice}"}]
     return chat_history, time_label()
@@ -197,6 +261,10 @@ def build_demo():
                 with gr.Row():
                     send = gr.Button("전송", variant="primary")
                     clear = gr.Button("초기화")
+                # 왼쪽에 둔다: 닫을 때까지 남는 경고창(오른쪽 위)에 가려지지 않게
+                with gr.Row():
+                    took_button = gr.Button("먹었어요")
+                    device_button = gr.Button("측정기 {}/{} 받기".format(*DEMO_CUFF))
                 # 승인 칸: 되돌리기 어려운 도구(NEED_APPROVAL) 요청이 있을 때만 보인다
                 with gr.Column(visible=False) as approve_box:
                     approve_md = gr.Markdown()
@@ -206,12 +274,20 @@ def build_demo():
                 ics_file = gr.File(label="파일 (캘린더 .ics / 리포트 PDF)", visible=False)
             with gr.Column(scale=2):
                 log_box = gr.Textbox(label="도구 호출 로그", lines=22, interactive=False)
-        send.click(respond, [box, chat], [box, chat, log_box, ics_file]).then(show_pending, None, [approve_box, approve_md])
-        box.submit(respond, [box, chat], [box, chat, log_box, ics_file]).then(show_pending, None, [approve_box, approve_md])
-        clear.click(reset, None, [chat, log_box, ics_file, clock_box]).then(show_pending, None, [approve_box, approve_md])
+        with gr.Accordion("기록 보기", open=True):
+            records = gr.Markdown(value=records_view)
+
+        def then_refresh(event):
+            event.then(show_pending, None, [approve_box, approve_md]).then(records_view, None, records)
+
+        then_refresh(send.click(respond, [box, chat], [box, chat, log_box, ics_file]))
+        then_refresh(box.submit(respond, [box, chat], [box, chat, log_box, ics_file]))
+        then_refresh(clear.click(reset, None, [chat, log_box, ics_file, clock_box]))
         ok_btn.click(confirm, [chat], [chat, approve_box, ics_file])
         no_btn.click(cancel, [chat], [chat, approve_box])
-        next_button.click(next_time, [chat], [chat, clock_box])
+        then_refresh(next_button.click(next_time, [chat], [chat, clock_box]))
+        then_refresh(device_button.click(device_reading, [chat], [chat, clock_box]))
+        then_refresh(took_button.click(took_it, [chat], [chat]))
     return demo
 
 
