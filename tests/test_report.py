@@ -140,7 +140,7 @@ def test_복약_상태별_횟수와_리듬_건수(seeded):
     assert (data["taken"], data["late"], data["missed"]) == (HISTORY_DAYS * 2, 1, 1)
     assert data["rhythm"] == 2
     result = make_report.invoke({"days": 14})
-    assert "늦게 1회, 놓침 1회" in result and "불규칙 리듬 기록 2건" in result
+    assert "늦게 1회, 복용 여부 미확인 1회" in result and "불규칙 리듬 기록 2건" in result
 
 
 def test_다음_진료는_승인된_미래_일정_중_가장_가까운_것(seeded):

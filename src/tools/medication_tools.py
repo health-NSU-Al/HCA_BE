@@ -8,7 +8,7 @@ from sim.virtual_clock import clock
 
 SLOT_KO = {"morning": "아침", "evening": "저녁"}
 # 조회 결과에 쓸 상태별 문장 (DOSE_LOG.status: taken / late / missed)
-STATUS_KO = {"taken": "{t}에 드셨어요", "late": "{t}에 늦게 드셨어요", "missed": "놓친 걸로 기록돼 있어요"}
+STATUS_KO = {"taken": "{t}에 드셨어요", "late": "{t}에 늦게 드셨어요", "missed": "복용 여부 미확인으로 기록돼 있어요"}
 
 
 def _now() -> datetime:

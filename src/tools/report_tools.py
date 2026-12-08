@@ -132,7 +132,7 @@ def write_pdf(data: dict, path: Path) -> None:
     if chart:
         pdf.image(chart, w=170)
     line("\n[복약]", size=13, gap=8)
-    line(f"제때 먹음 {data['taken']}회 · 늦게 먹음 {data['late']}회 · 놓침 {data['missed']}회")
+    line(f"제때 먹음 {data['taken']}회 · 늦게 먹음 {data['late']}회 · 복용 여부 미확인 {data['missed']}회")
     line(f"\n[불규칙 리듬 기록] {data['rhythm']}건", size=13, gap=8)
     line("\n[진료 때 물어볼 질문]", size=13, gap=8)
     line("\n".join(f"{i}. {q}" for i, q in enumerate(data["questions"], 1)) or "저장된 질문 없음")
@@ -155,5 +155,5 @@ def make_report(days: int = 14) -> str:
     return (f"최근 {days}일 진료 리포트 PDF를 만들었어요 ({path.name}). "
             f"다음 진료: {data['appointment']}. 수축기 혈압 {data['systolic']}, 이완기 혈압 {data['diastolic']}, "
             f"혈당 {data['glucose']}, 맥박 {data['pulse']}. "
-            f"복약: 늦게 {data['late']}회, 놓침 {data['missed']}회. 불규칙 리듬 기록 {data['rhythm']}건. "
+            f"복약: 늦게 {data['late']}회, 복용 여부 미확인 {data['missed']}회. 불규칙 리듬 기록 {data['rhythm']}건. "
             f"물어볼 질문 {len(data['questions'])}개.")
