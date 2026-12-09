@@ -24,7 +24,7 @@ from rules.health_rules import EMERGENCY_MESSAGE
 from sim.demo_schedule import (MEASUREMENTS, answer_manual_reading, answer_retake, go_to_next_time,
                                reset_day, start_day, sync_after_chat, time_label)
 from sim.virtual_clock import clock
-from tools.calendar_tools import ics_path, parse_start
+from tools.calendar_tools import OUTPUT_DIR, ics_path, parse_start
 from tools.medication_tools import SLOT_KO, check_medication
 from tools.question_tools import save_doctor_question
 from tools.report_tools import report_path
@@ -306,4 +306,4 @@ if __name__ == "__main__":
         load_index()  # 첫 검색 질문에서 임베딩 모델을 올리느라 멈추지 않게 미리 연다
     active_tools = asyncio.run(load_tools())
     print("[도구]", [t.name for t in active_tools])
-    build_demo().launch()  # 기본값은 내 컴퓨터에서만 열림 (share=True로 공개 주소를 만들지 않는다)
+    build_demo().launch(allowed_paths=[str(OUTPUT_DIR)])  # .ics/PDF가 src 밖 outputs/에 저장되므로 허용 필요. 기본값은 내 컴퓨터에서만 열림 (share=True로 공개 주소를 만들지 않는다)
